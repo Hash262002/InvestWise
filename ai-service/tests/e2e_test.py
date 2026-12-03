@@ -143,7 +143,7 @@ class TestE2EOrchestratorFlow:
             analysis_result = await orchestrator.analyze_portfolio(portfolio_data)
             elapsed_time = time.time() - start_time
             
-            print(f"✅ Analysis completed in {elapsed_time:.2f} seconds")
+            print(f"✅ Analysis completed in {elapsed_time:.2f} seconds , The final result from orchestrator is : {analysis_result}")
             
             # ========================
             # Step 4: Display Results

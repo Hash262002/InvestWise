@@ -162,7 +162,7 @@ services:
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       REDIS_URL: redis://redis:6379
       OLLAMA_BASE_URL: http://host.docker.internal:11434
-      SERPER_API_KEY: 95c10436304622fd09aaf7d2a4263f3eeac56a6b
+      SERPER_API_KEY: d4f77b57b2d0eccf3131f2b45689b379d381e809
     volumes:
       - ./ai-service:/app
     healthcheck:

@@ -71,23 +71,29 @@ Returns structured data with search results, knowledge graphs, and news."""
             },
             "required": ["symbol"]
         }
+
+    def _get_parameters_schema(self) -> Dict[str, Any]:
+        return self.parameters
     
     async def execute_async(
         self,
         symbol: str,
         query: Optional[str] = None,
-        max_results: int = 5,
+        max_results: int = 2,
         **kwargs
     ) -> ToolResult:
         """Execute web search asynchronously"""
         
+        print("Ladies and Gentelmen , you are not ready for this . This is a web search tool")
         if not self.api_key:
+            print("Serper API key not configured. Web search functionality is disabled.")
             return ToolResult(
                 status=ToolResultStatus.ERROR,
                 error="Serper API key not configured. Cannot perform web search."
             )
         
         if not symbol:
+            print("Stock symbol is required for web search.")
             return ToolResult(
                 status=ToolResultStatus.ERROR,
                 error="Stock symbol is required for web search."

@@ -134,7 +134,9 @@ class BaseAgent(ABC):
                     system_prompt=self.system_prompt,
                     temperature=0.1
                 )
-                print(f"🔄 Iteration {iteration + 1} response: {response}")
+                print("Agent's response: ", response)
+                if response.get("error"):
+                    raise RuntimeError(response["error"])
                 # Extract thought
                 step.thought = response.get("thought")
                 
@@ -146,7 +148,7 @@ class BaseAgent(ABC):
                     step.is_final = True
                     step.final_answer = response["final_answer"]
                     self.steps.append(step)
-                    
+                    self._check_tool_failures()
                     self.state = AgentState.COMPLETED
                     logger.info(
                         "agent_completed",
@@ -182,6 +184,7 @@ class BaseAgent(ABC):
                 self.steps.append(step)
             
             # Max iterations reached - synthesize best-effort answer from observations
+            self._check_tool_failures()
             self.state = AgentState.COMPLETED
             logger.warning(
                 "agent_max_iterations",
@@ -191,6 +194,8 @@ class BaseAgent(ABC):
             
             # Collect all observations for synthesis
             observations = [s.observation for s in self.steps if s.observation]
+            if not observations:
+                raise RuntimeError("Agent reached its iteration limit without observations or a final answer")
             last_thought = self.steps[-1].thought if self.steps else ""
             
             # Create a synthesized answer from available data
@@ -216,6 +221,14 @@ class BaseAgent(ABC):
     # ----------------------------------------
     # Tool Execution
     # ----------------------------------------
+
+    def _check_tool_failures(self) -> None:
+        tool_steps = [step for step in self.steps if step.action]
+        if tool_steps and all(
+            isinstance(step.observation, dict) and step.observation.get("error")
+            for step in tool_steps
+        ):
+            raise RuntimeError("All tool calls failed; no successful tool observations were gathered")
     
     async def _execute_tool(self, tool_name: str, tool_input: Any) -> Dict[str, Any]:
         """Execute a tool and return observation dict"""

@@ -283,6 +283,7 @@ class TestEndToEndFlow:
         orchestrator.llm = mock_ollama_client
         orchestrator.analyst.llm = mock_ollama_client
         orchestrator.risk_assessor.llm = mock_ollama_client
+        orchestrator.web_search.llm = mock_ollama_client
         
         # Mock LLM responses
         mock_ollama_client.generate = AsyncMock(return_value="""
@@ -317,6 +318,7 @@ Final Answer: The portfolio shows strong performance with good diversification.
         orchestrator.llm = mock_ollama_client
         orchestrator.analyst.llm = mock_ollama_client
         orchestrator.risk_assessor.llm = mock_ollama_client
+        orchestrator.web_search.llm = mock_ollama_client
         
         mock_ollama_client.generate = AsyncMock(return_value="""
 Strong IT stock with consistent performance. 
@@ -347,6 +349,7 @@ Sentiment: bullish | Recommendation: hold
         orchestrator.llm = mock_ollama_client
         orchestrator.analyst.llm = mock_ollama_client
         orchestrator.risk_assessor.llm = mock_ollama_client
+        orchestrator.web_search.llm = mock_ollama_client
         
         mock_ollama_client.generate = AsyncMock(return_value="""
 High risk due to concentration.

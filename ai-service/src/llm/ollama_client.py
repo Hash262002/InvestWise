@@ -153,8 +153,8 @@ class OllamaClient:
     ) -> Dict[str, Any]:
         """Generate response with tool calling capability
         
-        Ollama doesn't natively support function calling, so we use prompt engineering
-        to get structured responses (thought, action, action_input, final_answer)
+        This client uses prompt engineering rather than native tool calling
+        to get structured responses (thought, action, action_input, final_answer).
         """
         
         # Format tools into a string description
@@ -169,11 +169,16 @@ You have access to the following tools:
 Use the following format:
 
 Thought: You should always think about what to do
-Action: The action to take, should be one of [{', '.join([t['name'] for t in tools])}]
-Action Input: The input to the action, as a JSON object
-Observation: The result of the action
-... (this Thought/Action/Action Input/Observation can repeat N times)
+Action: The exact tool name, one of [{', '.join([t['name'] for t in tools])}], or None
+Action Input: A JSON object matching the selected tool's parameters, without backticks
+
+For a tool request, output only Thought, Action, and Action Input, then STOP.
+Never write a description of an action in place of the tool name.
+Do not invent Observation or Final Answer after requesting a tool.
+The application will execute the tool and provide the real Observation.
+Once you have enough observations, output:
 Thought: I now know the final answer
+Action: None
 Final Answer: The final answer to the original input question
 
 Begin!
@@ -255,19 +260,35 @@ Begin!
             result["final_answer"] = final_match.group(1).strip()
         
         # Extract Action
-        action_match = re.search(r"Action:\s*(.+?)(?=\nAction Input:|$)", response, re.DOTALL)
+        action_match = re.search(
+            r"Action:[ \t]*([^\n]+)", response, re.IGNORECASE
+        )
         if action_match:
-            result["action"] = action_match.group(1).strip()
+            action = action_match.group(1).strip()
+            if action.lower() not in ("none", "null"):
+                result["action"] = action
         
         # Extract Action Input
-        action_input_match = re.search(r"Action Input:\s*({.+?}|\[.+?\]|[^\n]+)(?=\nObservation:|$)", response, re.DOTALL)
+        action_input_match = re.search(
+            r"Action Input:\s*(.+?)(?=\n(?:Observation|Thought|Final Answer):|$)",
+            response,
+            re.DOTALL,
+        )
         if action_input_match:
             input_str = action_input_match.group(1).strip()
+            if input_str.startswith("```"):
+                input_str = re.sub(r"^```(?:json)?\s*", "", input_str)
+            elif input_str.startswith("`"):
+                input_str = input_str[1:].strip()
             try:
-                result["action_input"] = json.loads(input_str)
-            except json.JSONDecodeError:
-                # If not valid JSON, return as string
-                result["action_input"] = input_str
+                # Decode the JSON object independently of trailing model text.
+                parsed_input, _ = json.JSONDecoder().raw_decode(input_str)
+                if not isinstance(parsed_input, dict):
+                    raise ValueError("Action Input must be a JSON object")
+                result["action_input"] = parsed_input
+            except (json.JSONDecodeError, ValueError) as exc:
+                logger.error("Invalid Action Input: %s", exc)
+                result["error"] = f"Invalid Action Input: {exc}"
         
         return result
 

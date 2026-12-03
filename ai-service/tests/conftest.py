@@ -146,6 +146,11 @@ def mock_ollama_client():
     """Mock Ollama LLM client"""
     client = AsyncMock()
     client.generate = AsyncMock(return_value="This is a mock LLM response.")
+    client.generate_with_tools = AsyncMock(return_value={
+        "thought": "Analysis complete",
+        "action": None,
+        "final_answer": "This is a mock LLM response.",
+    })
     client.chat = AsyncMock(return_value={
         "message": {"content": "Mock chat response"},
     })

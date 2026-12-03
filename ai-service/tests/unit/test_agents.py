@@ -76,11 +76,11 @@ class TestAnalystAgent:
     def mock_llm(self):
         """Mock LLM client"""
         llm = AsyncMock()
-        llm.generate = AsyncMock(return_value="""
-Thought: I need to analyze this portfolio
-Action: portfolio_reader
-Action Input: {"operation": "get_holdings_summary", "portfolio": {}}
-""")
+        llm.generate_with_tools = AsyncMock(return_value={
+            "thought": "Analysis complete",
+            "action": None,
+            "final_answer": "Portfolio analyzed",
+        })
         return llm
     
     @pytest.fixture
@@ -106,11 +106,9 @@ Action Input: {"operation": "get_holdings_summary", "portfolio": {}}
     async def test_analyze_portfolio(self, analyst_agent, sample_portfolio):
         """Test portfolio analysis execution"""
         # Mock LLM to return final answer
-        analyst_agent.llm.generate = AsyncMock(return_value="""
-Thought: I have analyzed the portfolio
-Final Answer: The portfolio shows strong performance with 15% returns. 
-The top performer is RELIANCE with 16% gains.
-""")
+        analyst_agent.llm.generate_with_tools = AsyncMock(return_value={
+            "final_answer": "The portfolio shows strong performance with 15% returns."
+        })
         
         result = await analyst_agent.analyze_portfolio(sample_portfolio)
         
@@ -121,36 +119,25 @@ The top performer is RELIANCE with 16% gains.
     @pytest.mark.asyncio
     async def test_agent_uses_tools(self, analyst_agent, sample_portfolio):
         """Test that agent actually uses tools during analysis"""
-        # Create a more complex mock that simulates ReAct loop
-        call_count = 0
-        
-        async def mock_generate(*args, **kwargs):
-            nonlocal call_count
-            call_count += 1
-            
-            if call_count == 1:
-                return """
-Thought: I need to get the portfolio summary
-Action: portfolio_reader
-Action Input: {"operation": "get_holdings_summary", "portfolio": {}}
-"""
-            else:
-                return """
-Thought: I have the information I need
-Final Answer: Portfolio analyzed successfully with 3 holdings.
-"""
-        
-        analyst_agent.llm.generate = mock_generate
+        analyst_agent.llm.generate_with_tools = AsyncMock(side_effect=[
+            {
+                "thought": "Get the portfolio summary",
+                "action": "portfolio_reader",
+                "action_input": {"operation": "get_holdings_summary", "portfolio": sample_portfolio},
+            },
+            {"final_answer": "Portfolio analyzed successfully with 3 holdings."},
+        ])
         
         result = await analyst_agent.analyze_portfolio(sample_portfolio)
         
         assert result.success is True
-        assert len(result.steps) > 0
+        assert result.steps[0].action == "portfolio_reader"
+        assert result.steps[0].observation["error"] is False
     
     @pytest.mark.asyncio
     async def test_agent_handles_llm_error(self, analyst_agent, sample_portfolio):
         """Test agent handles LLM errors gracefully"""
-        analyst_agent.llm.generate = AsyncMock(side_effect=Exception("LLM error"))
+        analyst_agent.llm.generate_with_tools = AsyncMock(side_effect=Exception("LLM error"))
         
         result = await analyst_agent.analyze_portfolio(sample_portfolio)
         
@@ -176,11 +163,9 @@ class TestRiskAgent:
     @pytest.mark.asyncio
     async def test_assess_risk_concentrated(self, risk_agent, concentrated_portfolio):
         """Test risk assessment for concentrated portfolio"""
-        risk_agent.llm.generate = AsyncMock(return_value="""
-Thought: This portfolio has only one holding
-Final Answer: Risk Level: HIGH. The portfolio is heavily concentrated in a single stock.
-Diversification Score: 15/100.
-""")
+        risk_agent.llm.generate_with_tools = AsyncMock(return_value={
+            "final_answer": "Risk Level: HIGH. The portfolio is heavily concentrated."
+        })
         
         result = await risk_agent.assess_risk(concentrated_portfolio)
         
@@ -192,11 +177,9 @@ Diversification Score: 15/100.
     @pytest.mark.asyncio
     async def test_assess_risk_diversified(self, risk_agent, diversified_portfolio):
         """Test risk assessment for diversified portfolio"""
-        risk_agent.llm.generate = AsyncMock(return_value="""
-Thought: This portfolio is well diversified
-Final Answer: Risk Level: LOW. The portfolio is well diversified across 5 sectors.
-Diversification Score: 85/100.
-""")
+        risk_agent.llm.generate_with_tools = AsyncMock(return_value={
+            "final_answer": "Risk Level: LOW. The portfolio is well diversified."
+        })
         
         result = await risk_agent.assess_risk(diversified_portfolio)
         
@@ -216,6 +199,7 @@ class TestOrchestrator:
         # Mock the agents
         orchestrator.analyst.llm = mock_ollama_client
         orchestrator.risk_assessor.llm = mock_ollama_client
+        orchestrator.web_search.llm = mock_ollama_client
         orchestrator.llm = mock_ollama_client
         
         return orchestrator
@@ -333,7 +317,7 @@ Final Answer: The portfolio return is 15% with moderate risk.
         agent = AnalystAgent()
         
         # Execute portfolio_reader tool
-        result = agent._execute_tool(
+        result = await agent._execute_tool(
             "portfolio_reader",
             {
                 "operation": "get_holdings_summary",
@@ -353,7 +337,7 @@ Final Answer: The portfolio return is 15% with moderate risk.
         """Test agent handles unknown tool gracefully"""
         agent = AnalystAgent()
         
-        result = agent._execute_tool("unknown_tool", {})
+        result = await agent._execute_tool("unknown_tool", {})
         
         assert "error" in result
         assert result["error"] is True
@@ -368,22 +352,75 @@ class TestAgentMaxIterations:
         agent = AnalystAgent()
         agent.max_iterations = 3
         
-        # Mock LLM to always request tool (never final answer)
-        call_count = 0
-        
-        async def infinite_loop(*args, **kwargs):
-            nonlocal call_count
-            call_count += 1
-            return """
-Thought: I need more information
-Action: portfolio_reader
-Action Input: {"operation": "get_holdings_summary", "portfolio": {}}
-"""
-        
         agent.llm = AsyncMock()
-        agent.llm.generate = infinite_loop
+        agent.llm.generate_with_tools = AsyncMock(return_value={
+            "thought": "I need more information",
+            "action": "portfolio_reader",
+            "action_input": {"operation": "get_holdings_summary", "portfolio": {"holdings": []}},
+        })
         
         result = await agent.run("Analyze portfolio", context={})
         
         # Should stop at max iterations
-        assert call_count <= agent.max_iterations + 1  # +1 for potential summary
+        assert agent.llm.generate_with_tools.await_count == agent.max_iterations
+        assert result.metadata["synthesized"] is True
+
+    @pytest.mark.asyncio
+    async def test_agent_surfaces_provider_errors(self):
+        agent = AnalystAgent()
+        agent.llm = AsyncMock()
+        agent.llm.generate_with_tools.return_value = {"error": "Ollama timed out"}
+
+        result = await agent.run("Analyze portfolio")
+
+        assert result.success is False
+        assert "Ollama timed out" in result.error
+        assert agent.llm.generate_with_tools.await_count == 1
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("final_answer", [None, "Invented analysis"])
+    async def test_agent_does_not_report_success_after_all_tool_calls_fail(self, final_answer):
+        agent = AnalystAgent()
+        agent.max_iterations = 2
+        agent.llm = AsyncMock()
+        failed_action = {"action": "Perform a web search", "action_input": {}}
+        agent.llm.generate_with_tools.side_effect = [
+            failed_action,
+            {"final_answer": final_answer} if final_answer else failed_action,
+        ]
+
+        result = await agent.run("Analyze portfolio")
+
+        assert result.success is False
+        assert "All tool calls failed" in result.error
+        assert agent.state == AgentState.ERROR
+
+    @pytest.mark.asyncio
+    async def test_agent_can_recover_after_failed_tool_call(self):
+        agent = AnalystAgent()
+        agent.llm = AsyncMock()
+        agent.llm.generate_with_tools.side_effect = [
+            {"action": "unknown_tool", "action_input": {}},
+            {
+                "action": "portfolio_reader",
+                "action_input": {"operation": "get_holdings_summary", "portfolio": {"holdings": []}},
+            },
+            {"final_answer": "Portfolio analyzed"},
+        ]
+
+        result = await agent.run("Analyze portfolio")
+
+        assert result.success is True
+        assert result.steps[1].observation["error"] is False
+
+    @pytest.mark.asyncio
+    async def test_agent_without_observations_or_answer_fails(self):
+        agent = AnalystAgent()
+        agent.max_iterations = 1
+        agent.llm = AsyncMock()
+        agent.llm.generate_with_tools.return_value = {"thought": "Still thinking"}
+
+        result = await agent.run("Analyze portfolio")
+
+        assert result.success is False
+        assert "without observations or a final answer" in result.error

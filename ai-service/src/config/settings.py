@@ -1,6 +1,7 @@
-from pydantic_settings import BaseSettings
+
 from functools import lru_cache
 import os
+from pydantic_settings import BaseSettings
 
 
 class Settings(BaseSettings):
@@ -17,11 +18,11 @@ class Settings(BaseSettings):
     
     # Ollama LLM Configuration
     ollama_base_url: str = "http://host.docker.internal:11434"
-    ollama_model: str = "qwen2.5:14b"
+    ollama_model: str = "qwen2.5:32b"
     ollama_timeout: int = 180
     
     # Optional: Serper API for web search
-    serper_api_key: str = "95c10436304622fd09aaf7d2a4263f3eeac56a6b"
+    serper_api_key: str = "d4f77b57b2d0eccf3131f2b45689b379d381e809"
     
     # Logging
     log_level: str = "INFO" 
