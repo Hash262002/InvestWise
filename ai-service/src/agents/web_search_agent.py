@@ -3,9 +3,8 @@
 # ========================================
 # Analyzes individual holdings using web search for current prices and market sentiment
 
-from typing import Dict, Any, List
+from typing import Dict, Any, List, Union
 import structlog
-import asyncio
 
 from src.agents.base_agent import BaseAgent, AgentResult
 from src.llm.ollama_client import OllamaClient
@@ -98,7 +97,7 @@ After your search, provide Final Answer with:
 IMPORTANT: Use HOLD as default if information is insufficient. Do NOT keep searching.
 """
     
-    async def analyze_holding(self, holding: Dict[str, Any]) -> HoldingAnalysis:
+    async def analyze_holding(self, holding: Dict[str, Any]) -> AgentResult:
         """
         Analyze a single holding using web search.
         
@@ -106,7 +105,7 @@ IMPORTANT: Use HOLD as default if information is insufficient. Do NOT keep searc
             holding: Holding data with symbol, name, etc.
         
         Returns:
-            HoldingAnalysis with sentiment and recommendation
+            AgentResult containing the web analysis
         """
         symbol = holding.get("symbol", "").upper()
         name = holding.get("name", symbol)
@@ -143,7 +142,9 @@ Based on your findings, provide:
         
         return result
     
-    async def analyze_portfolio_holdings(self, holdings: List[Dict[str, Any]]) -> List[HoldingAnalysis]:
+    async def analyze_portfolio_holdings(
+        self, holdings: List[Dict[str, Any]]
+    ) -> List[Union[AgentResult, HoldingAnalysis]]:
         """
         Analyze multiple holdings in parallel.
         
@@ -151,38 +152,25 @@ Based on your findings, provide:
             holdings: List of holding objects
         
         Returns:
-            List of HoldingAnalysis objects
+            Agent results or explicitly unavailable holding analyses
         """
         logger.info(f"Starting web search analysis for {len(holdings)} holdings")
-        print("The holdings are : ", holdings)
-        
-        # Run analyses in parallel with rate limiting
-        tasks = []
-        for holding in holdings:
-            if holding.get("isActive"):
-                task = self.analyze_holding(holding)
-                tasks.append(task)
-        
-        print("The following are the tasks that will be executed in parallel:", tasks)
-       
-        # Execute with some concurrency control (max 3 parallel searches to avoid rate limiting)
         results = []
-        for i in range(0, len(tasks), 3):
-            batch = await asyncio.gather(*tasks[i:i+3], return_exceptions=True)
-            for result in batch:
-                if isinstance(result, Exception):
-                    logger.error(f"Error analyzing holding: {result}")
-                    # Create a neutral holding analysis on error
-                    results.append(HoldingAnalysis(
-                        symbol="UNKNOWN",
-                        name="Unknown",
-                        sentiment=Sentiment.NEUTRAL,
-                        recommendation=Recommendation.HOLD,
-                        analysis="Could not fetch web search data."
-                    ))
-                else:
-                    results.append(result)
-        print(f"The following are the results of the parallel execution:", results)
+        # BaseAgent keeps its reasoning state on the instance, so runs cannot overlap.
+        for holding in holdings:
+            if not holding.get("isActive", True):
+                continue
+            try:
+                results.append(await self.analyze_holding(holding))
+            except Exception as error:
+                logger.error("holding_analysis_error", symbol=holding.get("symbol"), error=str(error))
+                results.append(HoldingAnalysis(
+                    symbol=holding.get("symbol", "UNKNOWN"),
+                    name=holding.get("name", "Unknown"),
+                    sentiment=Sentiment.NEUTRAL,
+                    recommendation=Recommendation.HOLD,
+                    analysis="Could not fetch web search data."
+                ))
         
         return results
     
