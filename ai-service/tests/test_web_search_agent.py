@@ -6,16 +6,23 @@ from src.agents.web_search_agent import WebSearchAgent
 
 TEST_HOLDINGS = [
             {
-                "symbol": "RELIANCE",
-                "name": "Reliance Industries",
-                "assetType": "stock",
-                "sector": "Energy",
-                "exchange": "NSE",
-                "quantity": 10,
-                "averageCost": 2000.5,
-                "totalCost": 20005,
-                "isActive": True
-            }
+            "symbol": "RELIANCE", "name": "Reliance Industries",
+            "assetType": "stock", "sector": "Energy",
+            "quantity": 10, "averageCost": 1000, "currentPrice": 1200,
+            "totalCost": 10000, "currentValue": 12000, "isActive": True,
+        },
+        {
+            "symbol": "TCS", "name": "Tata Consultancy Services",
+            "assetType": "stock", "sector": "IT",
+            "quantity": 5, "averageCost": 2000, "currentPrice": 1800,
+            "totalCost": 10000, "currentValue": 9000, "isActive": True,
+        },
+        {
+            "symbol": "HDFCBANK", "name": "HDFC Bank",
+            "assetType": "stock", "sector": "Banking",
+            "quantity": 10, "averageCost": 800, "currentPrice": 900,
+            "totalCost": 8000, "currentValue": 9000, "isActive": True,
+        }
         ]
 
 async def main():

@@ -121,10 +121,11 @@ Provide your final answer with:
 
 Please:
 1. Get the portfolio summary using portfolio_reader
-2. Calculate allocation percentages using financial_calculator
-3. Calculate profit/loss for all holdings
-4. Calculate sector weights
-5. Analyze concentration risk
+2. Calculate portfolio_value using financial_calculator
+3. Calculate allocation percentages using financial_calculator
+4. Calculate profit/loss for all holdings
+5. Calculate sector weights
+6. Analyze concentration risk
 
 Provide a comprehensive analysis with:
 - Key metrics (value, return, etc.)
@@ -134,7 +135,8 @@ Provide a comprehensive analysis with:
         
         context = {
             "holdings_count": len(holdings),
-            "portfolio_id": portfolio_data.get("portfolioId", "")
+            "portfolio_id": portfolio_data.get("portfolioId", ""),
+            "portfolio": portfolio_data,
         }
         print("🤖 Starting portfolio analysis...")
         return await self.run(task, context)

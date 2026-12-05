@@ -8,6 +8,7 @@ from abc import ABC, abstractmethod
 from typing import Dict, Any, List, Optional
 from dataclasses import dataclass, field
 from enum import Enum
+import json
 import structlog
 
 from src.llm.ollama_client import OllamaClient
@@ -58,6 +59,7 @@ class BaseAgent(ABC):
     """
     
     MAX_ITERATIONS = 10
+    MAX_INVALID_INPUT_RETRIES = 2
     
     def __init__(
         self,
@@ -118,6 +120,7 @@ class BaseAgent(ABC):
             # Build initial prompt with context
             prompt = self._build_initial_prompt(task, context)
             conversation_history = prompt
+            invalid_input_retries = 0
             
             for iteration in range(self.max_iterations):
                 step = AgentStep(step_number=iteration + 1)
@@ -127,16 +130,38 @@ class BaseAgent(ABC):
                 if is_last_iteration:
                     conversation_history += "\n\nIMPORTANT: This is your FINAL iteration. You MUST provide a Final Answer NOW based on all information gathered so far. Do NOT request another action."
                 
-                # Get LLM response with tools
-                response = await self.llm.generate_with_tools(
-                    prompt=conversation_history,
-                    tools=self._get_tool_schemas(),
-                    system_prompt=self.system_prompt,
-                    temperature=0.1
-                )
-                print("Agent's response: ", response)
-                if response.get("error"):
-                    raise RuntimeError(response["error"])
+                # Retry malformed inputs without executing an unvalidated action.
+                request_prompt = conversation_history
+                while True:
+                    response = await self.llm.generate_with_tools(
+                        prompt=request_prompt,
+                        tools=self._get_tool_schemas(),
+                        system_prompt=self.system_prompt,
+                        temperature=0.1
+                    )
+                    print("Agent's response: ", response)
+                    if not response.get("error"):
+                        break
+                    if response.get("error_type") != "invalid_action_input":
+                        raise RuntimeError(response["error"])
+                    if invalid_input_retries >= self.MAX_INVALID_INPUT_RETRIES:
+                        raise RuntimeError(
+                            f"{response['error']} (retry limit reached)"
+                        )
+                    invalid_input_retries += 1
+                    logger.warning(
+                        "agent_invalid_input_retry",
+                        agent=self.name,
+                        retry=invalid_input_retries,
+                        max_retries=self.MAX_INVALID_INPUT_RETRIES,
+                    )
+                    request_prompt = conversation_history + (
+                        "\n\nYour previous Action Input was invalid JSON and was not executed. "
+                        "Retry the same action with one complete JSON object. Use double quotes "
+                        "for all property names and strings, and true, false, or null "
+                        "instead of Python True, False, or None. Do not invent an observation "
+                        "or final answer."
+                    )
                 # Extract thought
                 step.thought = response.get("thought")
                 
@@ -177,7 +202,11 @@ class BaseAgent(ABC):
                     step.observation = observation
                     
                     # Add to conversation history
-                    conversation_history += f"\n\nThought: {step.thought}\nAction: {step.action}\nAction Input: {step.action_input}\nObservation: {observation}\n"
+                    conversation_history += (
+                        f"\n\nThought: {step.thought}\nAction: {step.action}"
+                        f"\nAction Input: {json.dumps(step.action_input)}"
+                        f"\nObservation: {json.dumps(observation)}\n"
+                    )
                     
                     self.state = AgentState.THINKING
                 
@@ -327,7 +356,7 @@ class BaseAgent(ABC):
             for key, value in context.items():
                 if isinstance(value, (dict, list)):
                     import json
-                    prompt += f"- {key}: {json.dumps(value, indent=2)[:500]}...\n"
+                    prompt += f"- {key}: {json.dumps(value)}\n"
                 else:
                     prompt += f"- {key}: {value}\n"
         

@@ -62,6 +62,9 @@ Example: {"calculation": "portfolio_value", "data": {"holdings": [...]}}"""
             "required": ["calculation", "data"]
         }
     
+    def _get_parameters_schema(self) -> Dict[str, Any]:
+        return self.parameters
+
     def execute(
         self,
         calculation: str = None,

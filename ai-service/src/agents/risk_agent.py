@@ -115,10 +115,13 @@ Provide your final answer with:
         task = f"""Assess the risk of this portfolio with {len(holdings)} holdings.
 
 Please:
-1. Calculate concentration risk using financial_calculator
-2. Get sector distribution using portfolio_reader
-3. Analyze top holdings concentration
-4. Evaluate overall diversification
+1. Call financial_calculator with calculation "concentration_risk" and the full holdings.
+2. Call portfolio_reader with operation "get_sector_breakdown" and the full portfolio.
+3. Call financial_calculator with calculation "sector_weights" and the full holdings.
+4. Analyze top holdings concentration and evaluate overall diversification.
+
+Complete all three tool calls before your Final Answer. The sector breakdown
+from portfolio_reader does not replace the sector_weights calculation.
 
 Provide:
 - Risk score (0-10)
@@ -129,7 +132,8 @@ Provide:
         
         context = {
             "holdings_count": len(holdings),
-            "portfolio_id": portfolio_data.get("portfolioId", "")
+            "portfolio_id": portfolio_data.get("portfolioId", ""),
+            "portfolio": portfolio_data,
         }
         
         return await self.run(task, context)

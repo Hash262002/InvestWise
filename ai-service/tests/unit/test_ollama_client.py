@@ -46,3 +46,4 @@ def test_invalid_tool_input_is_explicit_error(input_text):
     )
     assert result["action_input"] is None
     assert "Invalid Action Input" in result["error"]
+    assert result["error_type"] == "invalid_action_input"

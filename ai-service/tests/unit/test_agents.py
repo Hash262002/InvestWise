@@ -12,6 +12,7 @@ from src.agents.orchestrator import Orchestrator
 from src.agents.base_agent import BaseAgent, AgentResult, AgentStep, AgentState
 from src.agents.analyst_agent import AnalystAgent
 from src.agents.risk_agent import RiskAgent
+from src.llm.ollama_client import OllamaClient
 
 
 class TestAgentResult:
@@ -376,6 +377,68 @@ class TestAgentMaxIterations:
         assert result.success is False
         assert "Ollama timed out" in result.error
         assert agent.llm.generate_with_tools.await_count == 1
+
+    @pytest.mark.asyncio
+    async def test_invalid_json_retries_without_executing_or_accepting_invented_answer(self):
+        agent = AnalystAgent()
+        agent.llm = AsyncMock()
+        agent.llm.generate_with_tools.side_effect = [
+            {"action": "financial_calculator", "final_answer": "Invented", "error": "Invalid Action Input", "error_type": "invalid_action_input"},
+            {"action": "financial_calculator", "action_input": {"calculation": "portfolio_value", "data": {"holdings": []}}},
+            {"final_answer": "Calculated"},
+        ]
+
+        result = await agent.run("Analyze portfolio")
+
+        assert result.success is True
+        assert result.answer == "Calculated"
+        assert len(result.steps) == 2
+        assert result.steps[0].observation["error"] is False
+        retry_prompt = agent.llm.generate_with_tools.await_args_list[1].kwargs["prompt"]
+        assert "invalid JSON" in retry_prompt
+        followup_prompt = agent.llm.generate_with_tools.await_args_list[2].kwargs["prompt"]
+        assert '"calculation": "portfolio_value"' in followup_prompt
+        assert '"error": false' in followup_prompt
+        assert "Invented" not in followup_prompt
+
+    @pytest.mark.asyncio
+    async def test_invalid_json_retries_are_bounded_and_fail_explicitly(self):
+        agent = AnalystAgent()
+        agent.llm = AsyncMock()
+        agent.llm.generate_with_tools.return_value = {
+            "error": "Invalid Action Input: invalid JSON",
+            "error_type": "invalid_action_input",
+        }
+
+        result = await agent.run("Analyze portfolio")
+
+        assert result.success is False
+        assert "retry limit reached" in result.error
+        assert agent.llm.generate_with_tools.await_count == 3
+        assert result.steps == []
+
+    @pytest.mark.asyncio
+    async def test_real_parser_recovers_from_invalid_json_response(self):
+        llm = OllamaClient()
+        llm.generate = AsyncMock(side_effect=[
+            "Thought: Calculate\nAction: financial_calculator\n"
+            "Action Input: {'calculation': 'portfolio_value'}\n"
+            "Final Answer: Invented",
+            'Thought: Calculate\nAction: financial_calculator\n'
+            'Action Input: {"calculation": "portfolio_value", "data": {"holdings": []}}',
+            "Thought: Done\nAction: None\nFinal Answer: Calculated",
+        ])
+        agent = AnalystAgent(llm=llm)
+        try:
+            result = await agent.run("Analyze portfolio")
+        finally:
+            await llm.close()
+
+        assert result.success is True
+        assert result.answer == "Calculated"
+        assert len(result.steps) == 2
+        assert result.steps[0].action_input["calculation"] == "portfolio_value"
+        assert result.steps[0].observation["error"] is False
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("final_answer", [None, "Invented analysis"])

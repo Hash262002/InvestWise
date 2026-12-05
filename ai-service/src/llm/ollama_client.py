@@ -289,6 +289,7 @@ Begin!
             except (json.JSONDecodeError, ValueError) as exc:
                 logger.error("Invalid Action Input: %s", exc)
                 result["error"] = f"Invalid Action Input: {exc}"
+                result["error_type"] = "invalid_action_input"
         
         return result
 
