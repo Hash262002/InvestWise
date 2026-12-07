@@ -1,4 +1,4 @@
-from typing import Dict, Any, List, Union, Optional
+from typing import Dict, Any, List
 import logging
 import asyncio
 
@@ -92,9 +92,7 @@ class Orchestrator:
                 if isinstance(item, HoldingAnalysis):
                     normalized_holdings.append(item)
                 elif isinstance(item, AgentResult):
-                    holding_data = self._parse_agent_result_to_holding(item)
-                    if holding_data:
-                        normalized_holdings.append(holding_data)
+                    normalized_holdings.append(self._parse_agent_result_to_holding(item))
             holdings_analysis = normalized_holdings if normalized_holdings else await self._analyze_holdings(portfolio)
         
         # Generate recommendations
@@ -302,18 +300,27 @@ Format: [Analysis text] | Sentiment: [sentiment] | Recommendation: [recommendati
                 recommendation=Recommendation.HOLD,
             )
     
-    def _parse_agent_result_to_holding(self, agent_result: AgentResult) -> Optional[HoldingAnalysis]:
+    def _parse_agent_result_to_holding(self, agent_result: AgentResult) -> HoldingAnalysis:
         """Parse AgentResult text answer into HoldingAnalysis object"""
         import re
-        
+
+        identity = agent_result.metadata.get("holding_identity", {})
+        symbol = identity.get("symbol")
+        name = identity.get("name")
+        if not symbol or not name:
+            raise ValueError("Web search result is missing its holding identity")
+
         if not agent_result.success or not agent_result.answer:
-            return None
+            logger.error("Web search analysis unavailable for %s: %s", symbol, agent_result.error)
+            return HoldingAnalysis(
+                symbol=symbol,
+                name=name,
+                analysis="Could not fetch web search data.",
+                sentiment=Sentiment.NEUTRAL,
+                recommendation=Recommendation.HOLD,
+            )
         
         answer = agent_result.answer
-        
-        # Extract symbol
-        symbol_match = re.search(r'Symbol:\s*\[?([A-Z0-9]+)\]?', answer, re.IGNORECASE)
-        symbol = symbol_match.group(1) if symbol_match else "UNKNOWN"
         
         # Extract recommendation
         recommendation = Recommendation.HOLD  # Default
@@ -348,7 +355,7 @@ Format: [Analysis text] | Sentiment: [sentiment] | Recommendation: [recommendati
         
         return HoldingAnalysis(
             symbol=symbol,
-            name=symbol,  # Use symbol as name since we don't have it in the response
+            name=name,
             analysis=analysis,
             sentiment=sentiment,
             recommendation=recommendation,
@@ -394,10 +401,7 @@ Format: [Analysis text] | Sentiment: [sentiment] | Recommendation: [recommendati
             if isinstance(item, HoldingAnalysis):
                 normalized_holdings.append(item)
             elif isinstance(item, AgentResult):
-                # Parse recommendation from AgentResult.answer text
-                holding_data = self._parse_agent_result_to_holding(item)
-                if holding_data:
-                    normalized_holdings.append(holding_data)
+                normalized_holdings.append(self._parse_agent_result_to_holding(item))
         
         sells = [h for h in normalized_holdings if h.recommendation in [Recommendation.SELL, Recommendation.STRONG_SELL]]
         buys = [h for h in normalized_holdings if h.recommendation in [Recommendation.BUY, Recommendation.STRONG_BUY]]
