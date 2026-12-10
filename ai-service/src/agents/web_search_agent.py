@@ -161,12 +161,17 @@ Based on your findings, provide:
             if not holding.get("isActive", True):
                 continue
             try:
-                results.append(await self.analyze_holding(holding))
+                result = await self.analyze_holding(holding)
+                result.metadata["holding_identity"] = {
+                    "symbol": holding.get("symbol"),
+                    "name": holding.get("name") or holding.get("symbol"),
+                }
+                results.append(result)
             except Exception as error:
                 logger.error("holding_analysis_error", symbol=holding.get("symbol"), error=str(error))
                 results.append(HoldingAnalysis(
                     symbol=holding.get("symbol", "UNKNOWN"),
-                    name=holding.get("name", "Unknown"),
+                    name=holding.get("name") or holding.get("symbol", "Unknown"),
                     sentiment=Sentiment.NEUTRAL,
                     recommendation=Recommendation.HOLD,
                     analysis="Could not fetch web search data."

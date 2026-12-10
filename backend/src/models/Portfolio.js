@@ -144,6 +144,9 @@ const portfolioSchema = new mongoose.Schema({
       summary: String,
       metrics: {
         totalReturn: Number,
+        totalInvested: Number,
+        currentValue: Number,
+        unrealizedGainLoss: Number,
         annualizedReturn: Number,
         volatility: Number,
         sharpeRatio: Number,

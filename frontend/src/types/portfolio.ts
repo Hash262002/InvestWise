@@ -43,11 +43,10 @@ export interface Portfolio {
     lastAnalysis?: {
       summary?: string
       metrics?: {
-        totalReturn?: number
-        annualizedReturn?: number | null
-        volatility?: number | null
-        sharpeRatio?: number | null
-        maxDrawdown?: number | null
+        totalReturn?: number | null
+        totalInvested?: number | null
+        currentValue?: number | null
+        unrealizedGainLoss?: number | null
       }
       riskAssessment?: {
         riskLevel?: string

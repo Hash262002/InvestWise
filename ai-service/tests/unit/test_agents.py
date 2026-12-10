@@ -228,6 +228,27 @@ class TestOrchestrator:
         
         # Expected return: (575000 - 500000) / 500000 * 100 = 15%
         assert abs(result.metrics.total_return - 15.0) < 0.1
+        assert result.metrics.total_invested == 500000
+        assert result.metrics.current_value == 575000
+        assert result.metrics.unrealized_gain_loss == 75000
+
+    @pytest.mark.parametrize(
+        "portfolio, expected",
+        [
+            ({"totalInvested": 28000, "currentValue": 30000}, (7.14, 2000)),
+            ({"total_invested": 100, "current_value": 80}, (-20.0, -20)),
+            ({"totalInvested": 0, "currentValue": 0}, (None, 0)),
+            ({"totalInvested": 100}, (None, None)),
+        ],
+    )
+    def test_snapshot_metrics(self, mock_orchestrator, portfolio, expected):
+        metrics = mock_orchestrator._build_metrics(portfolio)
+        assert (metrics.total_return, metrics.unrealized_gain_loss) == expected
+
+    @pytest.mark.parametrize("value", [-1, float("nan"), True, "100"])
+    def test_snapshot_metrics_reject_invalid_totals(self, mock_orchestrator, value):
+        with pytest.raises(ValueError, match="Invalid portfolio totalInvested"):
+            mock_orchestrator._build_metrics({"totalInvested": value, "currentValue": 100})
     
     @pytest.mark.asyncio
     async def test_orchestrator_assesses_risk(self, mock_orchestrator, sample_portfolio):
@@ -275,6 +296,66 @@ class TestOrchestrator:
             assert hasattr(holding, "symbol")
             assert hasattr(holding, "sentiment")
             assert hasattr(holding, "recommendation")
+
+    @pytest.mark.asyncio
+    async def test_serialized_results_preserve_each_holding_identity(self, sample_portfolio):
+        from types import SimpleNamespace
+        from src.consumers.analysis_consumer import AnalysisConsumer
+
+        consumer = AnalysisConsumer()
+        orchestrator = consumer.orchestrator
+        orchestrator.analyst.analyze_portfolio = AsyncMock(
+            return_value=AgentResult(success=True, answer="Done")
+        )
+        orchestrator.risk_assessor.assess_risk = AsyncMock(
+            return_value=AgentResult(success=True, answer="Done")
+        )
+        orchestrator._generate_summary = AsyncMock(return_value="Summary")
+
+        async def analyze(holding):
+            if holding["symbol"] == "TCS":
+                return AgentResult(success=False, answer="", error="Search failed")
+            if holding["symbol"] == "HDFCBANK":
+                raise RuntimeError("Search unavailable")
+            return AgentResult(
+                success=True,
+                answer="**Symbol:** WRONG\n**Recommendation:** HOLD",
+                metadata={"iterations": 2},
+            )
+
+        orchestrator.web_search.analyze_holding = AsyncMock(side_effect=analyze)
+        sample_portfolio["holdings"].insert(1, {
+            "symbol": "INACTIVE", "name": "Inactive", "isActive": False,
+        })
+        consumer.producer.producer = SimpleNamespace(send_and_wait=AsyncMock())
+        request = {
+            "messageId": "message",
+            "portfolioId": "portfolio",
+            "portfolio": sample_portfolio,
+        }
+        await consumer._process_message(SimpleNamespace(key="portfolio", value=request))
+
+        message = consumer.producer.producer.send_and_wait.await_args.kwargs["value"]
+        assert message["status"] == "completed"
+        assert message["analysis"]["metrics"] == {
+            "totalReturn": 15.0,
+            "totalInvested": 500000,
+            "currentValue": 575000,
+            "unrealizedGainLoss": 75000,
+        }
+        holdings = message["analysis"]["holdings"]
+        assert [(h["symbol"], h["name"]) for h in holdings] == [
+            ("RELIANCE", "Reliance Industries Ltd"),
+            ("TCS", "Tata Consultancy Services"),
+            ("HDFCBANK", "HDFC Bank"),
+        ]
+        assert holdings[1]["analysis"] == "Could not fetch web search data."
+        assert holdings[2]["analysis"] == "Could not fetch web search data."
+
+    def test_web_result_without_identity_fails_explicitly(self, mock_orchestrator):
+        result = AgentResult(success=True, answer="Symbol: RELIANCE")
+        with pytest.raises(ValueError, match="missing its holding identity"):
+            mock_orchestrator._parse_agent_result_to_holding(result)
 
 
 class TestAgentToolExecution:

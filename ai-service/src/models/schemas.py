@@ -94,11 +94,10 @@ class AnalysisRequest(BaseModel):
 
 class PortfolioMetrics(BaseModel):
     """Calculated portfolio metrics"""
-    total_return: float = Field(default=0, alias="totalReturn")
-    annualized_return: Optional[float] = Field(default=None, alias="annualizedReturn")
-    volatility: Optional[float] = None
-    sharpe_ratio: Optional[float] = Field(default=None, alias="sharpeRatio")
-    max_drawdown: Optional[float] = Field(default=None, alias="maxDrawdown")
+    total_return: Optional[float] = Field(default=None, alias="totalReturn")
+    total_invested: Optional[float] = Field(default=None, alias="totalInvested")
+    current_value: Optional[float] = Field(default=None, alias="currentValue")
+    unrealized_gain_loss: Optional[float] = Field(default=None, alias="unrealizedGainLoss")
     
     class Config:
         populate_by_name = True

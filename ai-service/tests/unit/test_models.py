@@ -160,17 +160,15 @@ class TestPortfolioMetrics:
         """Test metrics with all fields"""
         metrics = PortfolioMetrics(
             total_return=15.5,
-            annualized_return=18.2,
-            volatility=12.3,
-            sharpe_ratio=1.2,
-            max_drawdown=-8.5,
+            total_invested=100,
+            current_value=115.5,
+            unrealized_gain_loss=15.5,
         )
         
         assert metrics.total_return == 15.5
-        assert metrics.annualized_return == 18.2
-        assert metrics.volatility == 12.3
-        assert metrics.sharpe_ratio == 1.2
-        assert metrics.max_drawdown == -8.5
+        assert metrics.total_invested == 100
+        assert metrics.current_value == 115.5
+        assert metrics.unrealized_gain_loss == 15.5
     
     def test_metrics_with_optional_fields(self):
         """Test metrics with only required fields"""
@@ -179,8 +177,9 @@ class TestPortfolioMetrics:
         )
         
         assert metrics.total_return == 15.5
-        assert metrics.annualized_return is None
-        assert metrics.volatility is None
+        assert metrics.total_invested is None
+        assert metrics.current_value is None
+        assert metrics.unrealized_gain_loss is None
 
 
 class TestRiskAssessment:
@@ -388,7 +387,7 @@ class TestModelSerialization:
         """Test JSON serialization"""
         metrics = PortfolioMetrics(
             total_return=15.0,
-            volatility=12.5,
+            unrealized_gain_loss=12.5,
         )
         
         json_str = metrics.model_dump_json(by_alias=True)

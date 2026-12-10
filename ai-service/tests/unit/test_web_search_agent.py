@@ -36,6 +36,10 @@ async def test_holding_runs_are_serial_and_include_holdings_without_active_flag(
 
     assert calls == ["ONE", "TWO"]
     assert [result.answer for result in results] == calls
+    assert [result.metadata["holding_identity"] for result in results] == [
+        {"symbol": "ONE", "name": "ONE"},
+        {"symbol": "TWO", "name": "TWO"},
+    ]
 
 
 @pytest.mark.asyncio

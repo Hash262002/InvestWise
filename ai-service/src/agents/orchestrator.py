@@ -1,6 +1,7 @@
 from typing import Dict, Any, List
 import logging
 import asyncio
+import math
 
 from .analyst_agent import AnalystAgent
 from .risk_agent import RiskAgent
@@ -55,14 +56,10 @@ class Orchestrator:
             analyst_task, risk_task, web_search_task, return_exceptions=True
         )
         
-        # Handle errors - convert AgentResult to dict if successful, otherwise use empty dict
         if isinstance(analyst_result, Exception):
             logger.error(f"Analyst agent error: {analyst_result}")
-            analyst_data = {"success": False, "metadata": {}}
-        elif isinstance(analyst_result, AgentResult):
-            analyst_data = {"success": analyst_result.success, "metadata": analyst_result.metadata or {}}
-        else:
-            analyst_data = analyst_result if isinstance(analyst_result, dict) else {"success": False, "metadata": {}}
+        elif isinstance(analyst_result, AgentResult) and not analyst_result.success:
+            logger.error("Analyst agent failed: %s", analyst_result.error)
         
         if isinstance(risk_result, Exception):
             logger.error(f"Risk agent error: {risk_result}")
@@ -73,7 +70,7 @@ class Orchestrator:
             risk_data = risk_result if isinstance(risk_result, dict) else {"success": False, "metadata": {}}
         
         # Extract metrics
-        metrics = self._build_metrics(analyst_data, portfolio)
+        metrics = self._build_metrics(portfolio)
         
         # Extract risk assessment
         risk_assessment = self._build_risk_assessment(risk_data, portfolio)
@@ -115,23 +112,33 @@ class Orchestrator:
             recommendations=recommendations,
         )
     
-    def _build_metrics(self, analyst_data: Dict, portfolio: Dict) -> PortfolioMetrics:
-        """Build portfolio metrics from analyst results and portfolio data"""
-        
-        # Get metrics from agent metadata if available
-        raw_metrics = analyst_data.get("metadata", {}).get("metrics", {})
-        
-        total_invested = portfolio.get('total_invested', portfolio.get('totalInvested', 0))
-        current_value = portfolio.get('current_value', portfolio.get('currentValue', 0))
-        
-        return_pct = ((current_value - total_invested) / total_invested * 100) if total_invested > 0 else 0
-        
+    def _build_metrics(self, portfolio: Dict) -> PortfolioMetrics:
+        """Calculate snapshot metrics from the portfolio's reported totals."""
+        total_invested = portfolio.get("total_invested", portfolio.get("totalInvested"))
+        current_value = portfolio.get("current_value", portfolio.get("currentValue"))
+        for field, value in (("totalInvested", total_invested), ("currentValue", current_value)):
+            if value is not None and (
+                isinstance(value, bool) or not isinstance(value, (int, float))
+                or not math.isfinite(value) or value < 0
+            ):
+                raise ValueError(f"Invalid portfolio {field}: expected a finite non-negative number")
+        if total_invested is None or current_value is None:
+            logger.warning("Cannot calculate portfolio gain/loss: portfolio totals are missing")
+        gain_loss = (
+            current_value - total_invested
+            if current_value is not None and total_invested is not None else None
+        )
+        return_pct = (
+            gain_loss / total_invested * 100
+            if gain_loss is not None and total_invested > 0 else None
+        )
+        if total_invested == 0:
+            logger.warning("Cannot calculate portfolio return: total invested is zero")
         return PortfolioMetrics(
-            total_return=round(return_pct, 2),
-            annualized_return=raw_metrics.get("annualizedReturn"),
-            volatility=raw_metrics.get("volatility"),
-            sharpe_ratio=raw_metrics.get("sharpeRatio"),
-            max_drawdown=raw_metrics.get("maxDrawdown"),
+            total_return=round(return_pct, 2) if return_pct is not None else None,
+            total_invested=total_invested,
+            current_value=current_value,
+            unrealized_gain_loss=round(gain_loss, 2) if gain_loss is not None else None,
         )
     
     def _build_risk_assessment(self, risk_data: Dict, portfolio: Dict) -> RiskAssessment:
@@ -432,11 +439,11 @@ Format: [Analysis text] | Sentiment: [sentiment] | Recommendation: [recommendati
         recommendations: List[PortfolioRecommendation],
     ) -> str:
         """Generate executive summary"""
-        
+        return_text = f"{metrics.total_return}%" if metrics.total_return is not None else "unavailable"
         prompt = f"""Generate a brief executive summary (3-4 sentences) for this portfolio analysis:
 
 Portfolio: {portfolio.get('name', 'Investment Portfolio')}
-Total Return: {metrics.total_return}%
+Total Return: {return_text}
 Risk Level: {risk_assessment.risk_level.value}
 Diversification Score: {risk_assessment.diversification_score}/100
 Key Recommendations: {len(recommendations)}
@@ -454,4 +461,4 @@ Focus on key insights and top priorities."""
             return summary.strip()
         except Exception as e:
             logger.error(f"Summary generation error: {e}")
-            return f"Portfolio '{portfolio.get('name', 'Unknown')}' shows a {metrics.total_return}% return with {risk_assessment.risk_level.value} risk level. Diversification score is {risk_assessment.diversification_score}/100."
+            return f"Portfolio '{portfolio.get('name', 'Unknown')}' has a total return of {return_text} with {risk_assessment.risk_level.value} risk level. Diversification score is {risk_assessment.diversification_score}/100."

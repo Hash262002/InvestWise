@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { usePortfolioStore } from '@/stores/portfolioStore'
 import { triggerPortfolioAnalysis, getAnalysisStatus } from '@/services/analysisService'
+import { formatCurrency } from '@/utils/formatters'
 
 interface AnalysisModalProps {
   portfolioId: string
@@ -201,43 +202,33 @@ export const AnalysisModal = ({ portfolioId, isOpen, onClose }: AnalysisModalPro
               {analysis?.metrics && (
                 <div className="border border-gray-200 rounded-lg p-6">
                   <h4 className="font-semibold text-gray-900 mb-4">Portfolio Metrics</h4>
-                  <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                     <div>
                       <p className="text-xs text-gray-600 uppercase font-semibold mb-1">Total Return</p>
                       <p className={`text-2xl font-bold ${
-                        (analysis.metrics.totalReturn ?? 0) >= 0 ? 'text-green-600' : 'text-red-600'
+                        analysis.metrics.totalReturn == null ? 'text-gray-600' : analysis.metrics.totalReturn >= 0 ? 'text-green-600' : 'text-red-600'
                       }`}>
-                        {(analysis.metrics.totalReturn ?? 0) >= 0 ? '+' : ''}{((analysis.metrics.totalReturn) ?? 0).toFixed(2)}%
+                        {analysis.metrics.totalReturn == null ? 'Unavailable' : `${analysis.metrics.totalReturn >= 0 ? '+' : ''}${analysis.metrics.totalReturn.toFixed(2)}%`}
                       </p>
                     </div>
-                    {analysis.metrics.annualizedReturn !== null && analysis.metrics.annualizedReturn !== undefined && (
-                      <div>
-                        <p className="text-xs text-gray-600 uppercase font-semibold mb-1">Annualized Return</p>
-                        <p className={`text-2xl font-bold ${
-                          (analysis.metrics.annualizedReturn) >= 0 ? 'text-green-600' : 'text-red-600'
-                        }`}>
-                          {(analysis.metrics.annualizedReturn) >= 0 ? '+' : ''}{((analysis.metrics.annualizedReturn) ?? 0).toFixed(2)}%
-                        </p>
-                      </div>
-                    )}
-                    {analysis.metrics.volatility !== null && analysis.metrics.volatility !== undefined && (
-                      <div>
-                        <p className="text-xs text-gray-600 uppercase font-semibold mb-1">Volatility</p>
-                        <p className="text-2xl font-bold text-blue-600">{((analysis.metrics.volatility) ?? 0).toFixed(2)}%</p>
-                      </div>
-                    )}
-                    {analysis.metrics.sharpeRatio !== null && analysis.metrics.sharpeRatio !== undefined && (
-                      <div>
-                        <p className="text-xs text-gray-600 uppercase font-semibold mb-1">Sharpe Ratio</p>
-                        <p className="text-2xl font-bold text-indigo-600">{((analysis.metrics.sharpeRatio) ?? 0).toFixed(2)}</p>
-                      </div>
-                    )}
-                    {analysis.metrics.maxDrawdown !== null && analysis.metrics.maxDrawdown !== undefined && (
-                      <div>
-                        <p className="text-xs text-gray-600 uppercase font-semibold mb-1">Max Drawdown</p>
-                        <p className="text-2xl font-bold text-orange-600">{((analysis.metrics.maxDrawdown) ?? 0).toFixed(2)}%</p>
-                      </div>
-                    )}
+                    <div>
+                      <p className="text-xs text-gray-600 uppercase font-semibold mb-1">Cost Basis</p>
+                      <p className="text-2xl font-bold text-gray-900">
+                        {analysis.metrics.totalInvested == null ? 'Unavailable' : formatCurrency(analysis.metrics.totalInvested, portfolio.currency)}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-gray-600 uppercase font-semibold mb-1">Current Value</p>
+                      <p className="text-2xl font-bold text-gray-900">
+                        {analysis.metrics.currentValue == null ? 'Unavailable' : formatCurrency(analysis.metrics.currentValue, portfolio.currency)}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-gray-600 uppercase font-semibold mb-1">Unrealized Gain/Loss</p>
+                      <p className="text-2xl font-bold text-gray-900">
+                        {analysis.metrics.unrealizedGainLoss == null ? 'Unavailable' : formatCurrency(analysis.metrics.unrealizedGainLoss, portfolio.currency)}
+                      </p>
+                    </div>
                   </div>
                 </div>
               )}

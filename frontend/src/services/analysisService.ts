@@ -27,11 +27,10 @@ export interface PortfolioAnalysisResult {
   overallRecommendation: 'strong_buy' | 'buy' | 'hold' | 'sell' | 'strong_sell'
   summary: string
   metrics: {
-    totalReturn: number
-    annualizedReturn: number
-    volatility: number
-    sharpeRatio: number
-    maxDrawdown: number
+    totalReturn: number | null
+    totalInvested: number | null
+    currentValue: number | null
+    unrealizedGainLoss: number | null
   }
   holdings: HoldingAnalysis[]
   analyzedAt: Date
