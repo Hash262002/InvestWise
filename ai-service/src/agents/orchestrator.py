@@ -20,6 +20,7 @@ from ..models import (
     Priority,
 )
 
+
 logger = logging.getLogger(__name__)
 
 
