@@ -143,6 +143,7 @@ class OllamaClient:
         except httpx.RequestError as e:
             logger.error(f"Ollama chat request error: {e}")
             raise
+
     
     async def generate_with_tools(
         self,
