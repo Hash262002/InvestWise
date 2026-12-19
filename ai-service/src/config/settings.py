@@ -20,6 +20,11 @@ class Settings(BaseSettings):
     ollama_base_url: str = "http://host.docker.internal:11434"
     ollama_model: str = "qwen2.5:32b"
     ollama_timeout: int = 180
+    llm_mode: str = "ollama"
+    backend_internal_url: str = ""
+    ai_service_token: str = ""
+    openai_model: str = "gpt-4o-mini"
+    gemini_model: str = "gemini-2.5-flash"
     
     # Optional: Serper API for web search
     serper_api_key: str = "d4f77b57b2d0eccf3131f2b45689b379d381e809"
@@ -64,6 +69,7 @@ class Settings(BaseSettings):
         env_file = ".env"
         env_file_encoding = "utf-8"
         case_sensitive = False
+        extra = "ignore"
 
 
 @lru_cache()

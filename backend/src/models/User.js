@@ -28,6 +28,16 @@ const userSchema = new mongoose.Schema({
     trim: true,
     maxlength: 50,
   },
+  llmClient: {
+    type: String,
+    enum: ['openai', 'gemini'],
+  },
+  apiKey: {
+    ciphertext: { type: String, select: false },
+    iv: { type: String, select: false },
+    tag: { type: String, select: false },
+  },
+  credentialRevision: { type: Number, default: 0 },
   twoFactorEnabled: {
     type: Boolean,
     default: false,
@@ -91,6 +101,7 @@ const userSchema = new mongoose.Schema({
       delete ret.twoFactorSecret;
       delete ret.refreshTokens;
       delete ret.backupCodes;
+      delete ret.apiKey;
       delete ret.__v;
       return ret;
     },

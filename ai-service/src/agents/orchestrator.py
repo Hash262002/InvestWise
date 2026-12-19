@@ -1,4 +1,4 @@
-from typing import Dict, Any, List
+from typing import Dict, Any, List, Optional
 import logging
 import asyncio
 import math
@@ -8,6 +8,7 @@ from .risk_agent import RiskAgent
 from .web_search_agent import WebSearchAgent
 from .base_agent import AgentResult
 from ..llm import get_ollama_client
+from ..llm.base_client import LLMClient
 from ..models import (
     AnalysisOutput,
     PortfolioMetrics,
@@ -27,11 +28,12 @@ logger = logging.getLogger(__name__)
 class Orchestrator:
     """Multi-agent orchestrator for portfolio analysis"""
     
-    def __init__(self):
-        self.analyst = AnalystAgent()
-        self.risk_assessor = RiskAgent()
-        self.web_search = WebSearchAgent()
-        self.llm = get_ollama_client()
+    def __init__(self, llm: Optional[LLMClient] = None):
+        self.analyst = AnalystAgent(llm=llm)
+        self.risk_assessor = RiskAgent(llm=llm)
+        self.web_search = WebSearchAgent(llm=llm)
+        self.llm = llm or get_ollama_client()
+        self.strict_llm = llm is not None
     
     async def analyze_portfolio(self, portfolio: Dict[str, Any]) -> AnalysisOutput:
         """
@@ -56,6 +58,15 @@ class Orchestrator:
         analyst_result, risk_result, holdings_analysis = await asyncio.gather(
             analyst_task, risk_task, web_search_task, return_exceptions=True
         )
+
+        if self.strict_llm:
+            for result in (analyst_result, risk_result):
+                if isinstance(result, Exception) or (isinstance(result, AgentResult) and not result.success):
+                    raise RuntimeError("Portfolio agent failed; analysis could not be completed")
+            if isinstance(holdings_analysis, Exception) or any(
+                isinstance(item, AgentResult) and not item.success for item in holdings_analysis
+            ):
+                raise RuntimeError("Holdings analysis failed; analysis could not be completed")
         
         if isinstance(analyst_result, Exception):
             logger.error(f"Analyst agent error: {analyst_result}")
@@ -462,4 +473,6 @@ Focus on key insights and top priorities."""
             return summary.strip()
         except Exception as e:
             logger.error(f"Summary generation error: {e}")
+            if self.strict_llm:
+                raise RuntimeError("Summary generation failed") from e
             return f"Portfolio '{portfolio.get('name', 'Unknown')}' has a total return of {return_text} with {risk_assessment.risk_level.value} risk level. Diversification score is {risk_assessment.diversification_score}/100."

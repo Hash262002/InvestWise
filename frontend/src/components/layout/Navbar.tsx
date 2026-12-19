@@ -64,9 +64,9 @@ export const Navbar = () => {
                 <p className="text-sm font-medium text-gray-900">{user.firstName} {user.lastName}</p>
                 <p className="text-xs text-gray-500">{user.email}</p>
               </div>
-              <div className="w-10 h-10 bg-blue-100 rounded-full flex items-center justify-center text-sm font-bold text-blue-600">
+              <button type="button" aria-label="View profile" onClick={() => navigate('/profile')} className="w-10 h-10 bg-blue-100 rounded-full flex items-center justify-center text-sm font-bold text-blue-600">
                 {user.firstName.charAt(0)}{user.lastName.charAt(0)}
-              </div>
+              </button>
               <button
                 onClick={handleLogout}
                 className="text-gray-700 hover:text-red-600 transition-colors text-sm font-medium"

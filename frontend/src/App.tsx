@@ -8,6 +8,7 @@ import { LoginPage } from '@/pages/LoginPage'
 import { RegisterPage } from '@/pages/RegisterPage'
 import { HomePage } from '@/pages/HomePage'
 import { PortfolioDetailPage } from '@/pages/PortfolioDetailPage'
+import { ProfilePage } from '@/pages/ProfilePage'
 
 // Toast Container
 import { ToastContainer } from '@/components/ui/ToastContainer'
@@ -30,6 +31,7 @@ export const App = () => {
         {/* Protected Routes */}
         <Route path="/home" element={<ProtectedRoute><HomePage /></ProtectedRoute>} />
         <Route path="/portfolio/:id" element={<ProtectedRoute><PortfolioDetailPage /></ProtectedRoute>} />
+        <Route path="/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
 
         {/* Catch all - redirect to home or login */}
         <Route path="/" element={<Navigate to="/home" replace />} />

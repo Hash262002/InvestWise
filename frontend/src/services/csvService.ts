@@ -5,6 +5,8 @@ export interface CSVHolding {
   name: string
   quantity: string | number
   averageCost: string | number
+  currentPrice?: number
+  currentValue?: number
   exchange?: string
   sector?: string
   assetType?: string
@@ -47,11 +49,24 @@ export const parseCSVFile = async (file: File): Promise<CSVHolding[]> => {
     })
 
     if (row.symbol && row.name && row.quantity && row.averagecost) {
+      const currentPrice = row.currentprice ? Number(row.currentprice) : undefined
+      const currentValue = row.currentvalue ? Number(row.currentvalue) : undefined
+      if ((currentPrice !== undefined && (!Number.isFinite(currentPrice) || currentPrice < 0)) ||
+          (currentValue !== undefined && (!Number.isFinite(currentValue) || currentValue < 0))) {
+        throw new Error(`Row ${i + 1}: currentPrice and currentValue must be non-negative numbers`)
+      }
+      if (currentPrice !== undefined && currentValue !== undefined &&
+          Number.isFinite(Number(row.quantity)) &&
+          Math.abs(Number(row.quantity) * currentPrice - currentValue) > 0.010000001) {
+        throw new Error(`Row ${i + 1}: currentValue must equal quantity multiplied by currentPrice`)
+      }
       holdings.push({
         symbol: row.symbol,
         name: row.name,
         quantity: parseFloat(row.quantity as string) || 0,
         averageCost: parseFloat(row.averagecost as string) || 0,
+        currentPrice,
+        currentValue,
         exchange: row.exchange || '',
         sector: row.sector || '',
         assetType: row.assettype || 'stock',
@@ -82,6 +97,8 @@ export const importHoldingsToPortfolio = async (
         name: h.name,
         quantity: h.quantity,
         averageCost: h.averageCost,
+        currentPrice: h.currentPrice,
+        currentValue: h.currentValue,
         exchange: h.exchange || '',
         sector: h.sector || '',
         assetType: h.assetType || 'stock',
@@ -99,8 +116,8 @@ export const importHoldingsToPortfolio = async (
  * Generate CSV template content
  */
 export const generateCSVTemplate = (): string => {
-  const headers = ['symbol', 'name', 'quantity', 'averageCost', 'exchange', 'sector', 'assetType']
-  const sampleRow = ['RELIANCE', 'Reliance Industries', '10', '2000', 'NSE', 'Energy', 'stock']
+  const headers = ['symbol', 'name', 'quantity', 'averageCost', 'currentPrice', 'currentValue', 'exchange', 'sector', 'assetType']
+  const sampleRow = ['RELIANCE', 'Reliance Industries', '10', '2000', '2200', '22000', 'NSE', 'Energy', 'stock']
   
   return [headers.join(','), sampleRow.join(',')].join('\n')
 }

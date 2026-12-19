@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { getHoldingCurrentValue } = require('../utils/holdingValuation');
 
 const holdingSchema = new mongoose.Schema({
   symbol: {
@@ -236,7 +237,7 @@ portfolioSchema.pre('save', function(next) {
     // Calculate current value
     this.currentValue = this.holdings
       .filter(h => h.isActive)
-      .reduce((sum, h) => sum + (h.currentValue || h.totalCost || 0), 0);
+      .reduce((sum, h) => sum + (getHoldingCurrentValue(h) ?? h.totalCost ?? 0), 0);
   }
   next();
 });

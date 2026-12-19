@@ -12,6 +12,7 @@ import json
 import structlog
 
 from src.llm.ollama_client import OllamaClient
+from src.llm.base_client import LLMClient
 from src.tools.base_tool import BaseTool, ToolResult, ToolResultStatus
 
 logger = structlog.get_logger()
@@ -63,7 +64,7 @@ class BaseAgent(ABC):
     
     def __init__(
         self,
-        llm: OllamaClient = None,
+        llm: Optional[LLMClient] = None,
         tools: List[BaseTool] = None,
         max_iterations: int = None
     ):

@@ -2,9 +2,10 @@ import httpx
 import json
 import logging
 import asyncio
-from typing import Optional, Dict, Any, AsyncGenerator
+from typing import Optional, AsyncGenerator
 
 from ..config import settings
+from .base_client import LLMClient
 
 logger = logging.getLogger(__name__)
 
@@ -12,9 +13,11 @@ logger = logging.getLogger(__name__)
 _ollama_semaphore = asyncio.Semaphore(1)
 
 
-class OllamaClient:
+class OllamaClient(LLMClient):
     """HTTP client for Ollama LLM API"""
-    
+
+    timeout_message = "Timeout: Ollama overloaded with parallel requests"
+
     def __init__(
         self,
         base_url: Optional[str] = None,
@@ -143,156 +146,6 @@ class OllamaClient:
         except httpx.RequestError as e:
             logger.error(f"Ollama chat request error: {e}")
             raise
-
-    
-    async def generate_with_tools(
-        self,
-        prompt: str,
-        tools: list,
-        system_prompt: Optional[str] = None,
-        temperature: float = 0.1,
-    ) -> Dict[str, Any]:
-        """Generate response with tool calling capability
-        
-        This client uses prompt engineering rather than native tool calling
-        to get structured responses (thought, action, action_input, final_answer).
-        """
-        
-        # Format tools into a string description
-        tools_description = self._format_tools(tools)
-        
-        # Build the enhanced prompt with tool instructions
-        enhanced_prompt = f"""{system_prompt or ''}
-
-You have access to the following tools:
-{tools_description}
-
-Use the following format:
-
-Thought: You should always think about what to do
-Action: The exact tool name, one of [{', '.join([t['name'] for t in tools])}], or None
-Action Input: A JSON object matching the selected tool's parameters, without backticks
-
-For a tool request, output only Thought, Action, and Action Input, then STOP.
-Never write a description of an action in place of the tool name.
-Do not invent Observation or Final Answer after requesting a tool.
-The application will execute the tool and provide the real Observation.
-Once you have enough observations, output:
-Thought: I now know the final answer
-Action: None
-Final Answer: The final answer to the original input question
-
-Begin!
-
-{prompt}"""
-        
-        try:
-            response = await self.generate(
-                prompt=enhanced_prompt,
-                system=None,  # System prompt already in the main prompt
-                temperature=temperature,
-                max_tokens=2048,
-            )
-            
-            # Parse the response into structured format
-            return self._parse_tool_response(response)
-            
-        except httpx.ReadTimeout as e:
-            logger.error(f"Ollama read timeout - model may be overloaded: {type(e).__name__}")
-            return {
-                "thought": "Error occurred",
-                "action": None,
-                "action_input": None,
-                "final_answer": None,
-                "error": f"Timeout: Ollama overloaded with parallel requests"
-            }
-        except httpx.RequestError as e:
-            logger.error(f"Ollama request error in generate_with_tools: {type(e).__name__}: {e}")
-            return {
-                "thought": "Error occurred",
-                "action": None,
-                "action_input": None,
-                "final_answer": None,
-                "error": f"{type(e).__name__}: {str(e) or 'Connection issue'}"
-            }
-        except Exception as e:
-            logger.error(f"Error in generate_with_tools: {type(e).__name__}: {e}")
-            return {
-                "thought": "Error occurred",
-                "action": None,
-                "action_input": None,
-                "final_answer": None,
-                "error": f"{type(e).__name__}: {str(e)}"
-            }
-    
-    def _format_tools(self, tools: list) -> str:
-        """Format tools into a readable description"""
-        if not tools:
-            return "No tools available"
-        
-        descriptions = []
-        for tool in tools:
-            tool_desc = f"- {tool['name']}: {tool.get('description', 'No description')}"
-            if 'parameters' in tool:
-                tool_desc += f"\n  Parameters: {json.dumps(tool['parameters'], indent=4)}"
-            descriptions.append(tool_desc)
-        
-        return "\n".join(descriptions)
-    
-    def _parse_tool_response(self, response: str) -> Dict[str, Any]:
-        """Parse structured response from LLM"""
-        import re
-        
-        result = {
-            "thought": None,
-            "action": None,
-            "action_input": None,
-            "final_answer": None,
-        }
-        
-        # Extract Thought
-        thought_match = re.search(r"Thought:\s*(.+?)(?=\nAction:|$)", response, re.DOTALL)
-        if thought_match:
-            result["thought"] = thought_match.group(1).strip()
-        
-        # Extract Final Answer
-        final_match = re.search(r"Final Answer:\s*(.+?)$", response, re.DOTALL)
-        if final_match:
-            result["final_answer"] = final_match.group(1).strip()
-        
-        # Extract Action
-        action_match = re.search(
-            r"Action:[ \t]*([^\n]+)", response, re.IGNORECASE
-        )
-        if action_match:
-            action = action_match.group(1).strip()
-            if action.lower() not in ("none", "null"):
-                result["action"] = action
-        
-        # Extract Action Input
-        action_input_match = re.search(
-            r"Action Input:\s*(.+?)(?=\n(?:Observation|Thought|Final Answer):|$)",
-            response,
-            re.DOTALL,
-        )
-        if action_input_match:
-            input_str = action_input_match.group(1).strip()
-            if input_str.startswith("```"):
-                input_str = re.sub(r"^```(?:json)?\s*", "", input_str)
-            elif input_str.startswith("`"):
-                input_str = input_str[1:].strip()
-            try:
-                # Decode the JSON object independently of trailing model text.
-                parsed_input, _ = json.JSONDecoder().raw_decode(input_str)
-                if not isinstance(parsed_input, dict):
-                    raise ValueError("Action Input must be a JSON object")
-                result["action_input"] = parsed_input
-            except (json.JSONDecodeError, ValueError) as exc:
-                logger.error("Invalid Action Input: %s", exc)
-                result["error"] = f"Invalid Action Input: {exc}"
-                result["error_type"] = "invalid_action_input"
-        
-        return result
 
     async def check_health(self) -> bool:
         """Check if Ollama is available"""

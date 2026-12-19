@@ -4,6 +4,8 @@ export interface User {
   email: string
   firstName: string
   lastName: string
+  llmClient?: 'openai' | 'gemini' | null
+  hasApiKey?: boolean
   preferences?: {
     currency: string
     theme: string

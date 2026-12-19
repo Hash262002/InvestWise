@@ -211,28 +211,44 @@ const importHoldings = async (req, res) => {
     }
 
     const { holdings } = req.body;
+    const calculateGainLoss = (currentValue, totalCost) => ({
+      amount: currentValue - totalCost,
+      percentage: totalCost > 0 ? (currentValue - totalCost) / totalCost * 100 : 0,
+    });
 
     // Transform and add holdings
-    const newHoldings = holdings.map(h => ({
-      symbol: h.symbol.toUpperCase(),
-      name: h.name,
-      assetType: h.assetType || 'stock',
-      exchange: h.exchange || '',
-      sector: h.sector || '',
-      quantity: parseFloat(h.quantity),
-      averageCost: parseFloat(h.averageCost),
-      totalCost: parseFloat(h.quantity) * parseFloat(h.averageCost),
-      currency: h.currency || portfolio.currency,
-      currentValue: parseFloat(h.quantity) * parseFloat(h.averageCost), // Will be updated with market data
-      isActive: true,
-    }));
+    const newHoldings = holdings.map(h => {
+      const quantity = Number(h.quantity);
+      const averageCost = Number(h.averageCost);
+      const currentPrice = h.currentPrice !== undefined
+        ? Number(h.currentPrice)
+        : h.currentValue !== undefined ? Number(h.currentValue) / quantity : averageCost;
+      const currentValue = h.currentValue !== undefined ? Number(h.currentValue) : quantity * currentPrice;
+      const totalCost = quantity * averageCost;
+      const suppliedPrice = h.currentPrice !== undefined || h.currentValue !== undefined;
+      return {
+        symbol: h.symbol.toUpperCase(),
+        name: h.name,
+        assetType: h.assetType || 'stock',
+        exchange: h.exchange || '',
+        sector: h.sector || '',
+        quantity,
+        averageCost,
+        totalCost,
+        currency: h.currency || portfolio.currency,
+        marketData: { currentPrice, ...(suppliedPrice ? { lastUpdated: new Date() } : {}) },
+        currentValue,
+        unrealizedGainLoss: calculateGainLoss(currentValue, totalCost),
+        isActive: true,
+      };
+    });
 
     // Replace or merge holdings
     if (req.query.replace === 'true') {
       portfolio.holdings = newHoldings;
     } else {
       // Merge: update existing or add new
-      for (const newHolding of newHoldings) {
+      for (const [index, newHolding] of newHoldings.entries()) {
         const existingIndex = portfolio.holdings.findIndex(
           h => h.symbol === newHolding.symbol && h.isActive
         );
@@ -246,7 +262,12 @@ const importHoldings = async (req, res) => {
           portfolio.holdings[existingIndex].quantity = totalQuantity;
           portfolio.holdings[existingIndex].totalCost = totalCost;
           portfolio.holdings[existingIndex].averageCost = totalCost / totalQuantity;
-          portfolio.holdings[existingIndex].currentValue = totalCost; // Update with market data later
+          const suppliedPrice = holdings[index].currentPrice !== undefined || holdings[index].currentValue !== undefined;
+          const currentPrice = suppliedPrice ? newHolding.marketData.currentPrice : totalCost / totalQuantity;
+          existing.marketData.currentPrice = currentPrice;
+          existing.marketData.lastUpdated = suppliedPrice ? new Date() : undefined;
+          existing.currentValue = totalQuantity * currentPrice;
+          existing.unrealizedGainLoss = calculateGainLoss(existing.currentValue, totalCost);
         } else {
           // Add new
           portfolio.holdings.push(newHolding);
@@ -305,11 +326,18 @@ const parseCSV = async (req, res) => {
       const quantity = record.quantity || record.Quantity || record.QUANTITY || record.qty || record.Qty || '0';
       const averageCost = record.average_cost || record.averageCost || record.AverageCost || 
                           record.avg_cost || record.avgCost || record.price || record.Price || '0';
+      const currentPrice = record.currentPrice ?? record.current_price;
+      const currentValue = record.currentValue ?? record.current_value;
       const sector = record.sector || record.Sector || record.SECTOR || '';
       const assetType = record.asset_type || record.assetType || record.type || record.Type || 'stock';
 
       if (!symbol) {
         throw new Error(`Row ${index + 1}: Missing symbol`);
+      }
+      for (const [field, value] of [['currentPrice', currentPrice], ['currentValue', currentValue]]) {
+        if (value !== undefined && value !== '' && (!Number.isFinite(Number(value)) || Number(value) < 0)) {
+          throw new Error(`Row ${index + 1}: ${field} must be a non-negative number`);
+        }
       }
 
       return {
@@ -317,6 +345,8 @@ const parseCSV = async (req, res) => {
         name: name.trim(),
         quantity: parseFloat(quantity) || 0,
         averageCost: parseFloat(averageCost) || 0,
+        ...(currentPrice !== undefined && currentPrice !== '' ? { currentPrice: Number(currentPrice) } : {}),
+        ...(currentValue !== undefined && currentValue !== '' ? { currentValue: Number(currentValue) } : {}),
         sector: sector.trim(),
         assetType: assetType.toLowerCase().trim(),
       };

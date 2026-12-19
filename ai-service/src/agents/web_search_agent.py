@@ -3,11 +3,11 @@
 # ========================================
 # Analyzes individual holdings using web search for current prices and market sentiment
 
-from typing import Dict, Any, List, Union
+from typing import Dict, Any, List, Optional, Union
 import structlog
 
 from src.agents.base_agent import BaseAgent, AgentResult
-from src.llm.ollama_client import OllamaClient
+from src.llm.base_client import LLMClient
 from src.tools.web_search_tool import WebSearchTool
 from src.models.schemas import HoldingAnalysis, Sentiment, Recommendation
 
@@ -27,7 +27,7 @@ class WebSearchAgent(BaseAgent):
     - Provide buy/sell recommendations based on web analysis
     """
     
-    def __init__(self, llm: OllamaClient = None):
+    def __init__(self, llm: Optional[LLMClient] = None):
         self.web_search_tool = WebSearchTool()
         tools = [self.web_search_tool]
         super().__init__(llm=llm, tools=tools, max_iterations=3)

@@ -15,6 +15,7 @@ const authRoutes = require('./routes/auth');
 const portfolioRoutes = require('./routes/portfolio');
 const analysisRoutes = require('./routes/analysis');
 const marketRoutes = require('./routes/market');
+const internalCredentialsRoutes = require('./routes/internalCredentials');
 
 // Import middleware
 const { generalLimiter } = require('./middleware/rateLimiter');
@@ -114,6 +115,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/portfolios', portfolioRoutes);
 app.use('/api/analysis', analysisRoutes);
 app.use('/api/market', marketRoutes);
+app.use('/internal', internalCredentialsRoutes);
 
 // 404 handler
 app.use((req, res) => {

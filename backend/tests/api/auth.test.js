@@ -13,6 +13,8 @@ const mongoose = require('mongoose');
 const User = require('../../src/models/User');
 const authRoutes = require('../../src/routes/auth');
 const { authenticate } = require('../../src/middleware/auth');
+const Portfolio = require('../../src/models/Portfolio');
+const internalCredentials = require('../../src/routes/internalCredentials');
 
 // Mock database
 const { connect, closeDatabase, clearDatabase } = require('../mocks/mockDb');
@@ -26,6 +28,7 @@ beforeAll(async () => {
   app = express();
   app.use(express.json());
   app.use('/api/auth', authRoutes);
+  app.use('/internal', internalCredentials);
   
   // Error handler
   app.use((err, req, res, next) => {
@@ -191,7 +194,7 @@ describe('Auth API', () => {
         email: 'authtest@example.com',
         password: 'TestPass123!',  // Raw password
       });
-      
+
       userId = user._id;
       authToken = jwt.sign(
         { userId: user._id },
@@ -244,6 +247,65 @@ describe('Auth API', () => {
     });
   });
   
+  describe('LLM credentials', () => {
+    test('saves, retrieves internally, replaces, and deletes without exposing credentials in profiles', async () => {
+      process.env.LLM_CREDENTIAL_ENCRYPTION_KEY = 'ab'.repeat(32);
+      process.env.AI_SERVICE_TOKEN = 't'.repeat(32);
+      const user = await User.create({
+        firstName: 'Test', lastName: 'User', email: 'llm@example.com', password: 'TestPass123!',
+      });
+      const token = jwt.sign({ userId: user._id }, process.env.JWT_SECRET, { expiresIn: '1h' });
+      const portfolioId = new mongoose.Types.ObjectId().toString();
+      const exists = jest.spyOn(Portfolio, 'exists').mockResolvedValue({ _id: portfolioId });
+      try {
+        delete process.env.LLM_CREDENTIAL_ENCRYPTION_KEY;
+        const unconfigured = await request(app).put('/api/auth/profile')
+          .set('Authorization', `Bearer ${token}`)
+          .send({ llmClient: 'openai', apiKey: 'key-one' });
+        expect(unconfigured.status).toBe(503);
+        expect(unconfigured.body.code).toBe('LLM_ENCRYPTION_NOT_CONFIGURED');
+        expect(JSON.stringify(unconfigured.body)).not.toContain('key-one');
+        process.env.LLM_CREDENTIAL_ENCRYPTION_KEY = 'ab'.repeat(32);
+        const save = await request(app).put('/api/auth/profile')
+          .set('Authorization', `Bearer ${token}`)
+          .send({ llmClient: 'openai', apiKey: 'key-one' });
+        expect(save.status).toBe(200);
+        expect(save.body.user).toMatchObject({ llmClient: 'openai', hasApiKey: true });
+        expect(JSON.stringify(save.body)).not.toContain('key-one');
+        const stored = await User.findById(user._id).select('+apiKey.ciphertext +apiKey.iv +apiKey.tag');
+        expect(stored.apiKey.ciphertext).not.toContain('key-one');
+        const unauthorized = await request(app).post('/internal/llm-credential')
+          .send({ userId: user._id.toString(), portfolioId });
+        expect(unauthorized.status).toBe(401);
+        const lookup = () => request(app).post('/internal/llm-credential')
+          .set('Authorization', `Bearer ${process.env.AI_SERVICE_TOKEN}`)
+          .send({ userId: user._id.toString(), portfolioId });
+        exists.mockResolvedValueOnce(null);
+        expect((await lookup()).status).toBe(404);
+        expect(exists).toHaveBeenCalledWith({
+          _id: portfolioId, user: user._id.toString(), isActive: true,
+        });
+        expect((await lookup()).body).toEqual({ provider: 'openai', apiKey: 'key-one' });
+        const update = await request(app).put('/api/auth/profile')
+          .set('Authorization', `Bearer ${token}`)
+          .send({ llmClient: 'gemini', apiKey: 'key-two' });
+        expect(update.status).toBe(200);
+        expect((await lookup()).body).toEqual({ provider: 'gemini', apiKey: 'key-two' });
+        const profile = await request(app).get('/api/auth/profile').set('Authorization', `Bearer ${token}`);
+        expect(profile.body.user).toMatchObject({ llmClient: 'gemini', hasApiKey: true });
+        expect(JSON.stringify(profile.body)).not.toContain('key-two');
+        const remove = await request(app).put('/api/auth/profile')
+          .set('Authorization', `Bearer ${token}`).send({ llmClient: null, apiKey: null });
+        expect(remove.body.user).toMatchObject({ llmClient: null, hasApiKey: false });
+        expect((await lookup()).status).toBe(404);
+      } finally {
+        exists.mockRestore();
+        delete process.env.LLM_CREDENTIAL_ENCRYPTION_KEY;
+        delete process.env.AI_SERVICE_TOKEN;
+      }
+    });
+  });
+
   describe('PUT /api/auth/updatepassword', () => {
     let authToken;
     const userData = {

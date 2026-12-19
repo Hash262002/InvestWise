@@ -1,6 +1,7 @@
 const User = require('../models/User');
 const { generateTokens, verifyRefreshToken } = require('../middleware/auth');
 const logger = require('../utils/logger');
+const { encryptApiKey } = require('../services/llmCredentials');
 
 /**
  * Register a new user
@@ -271,6 +272,8 @@ const getProfile = async (req, res) => {
         isEmailVerified: req.user.isEmailVerified,
         twoFactorEnabled: req.user.twoFactorEnabled,
         createdAt: req.user.createdAt,
+        llmClient: req.user.llmClient || null,
+        hasApiKey: Boolean(req.user.llmClient),
       },
     });
   } catch (error) {
@@ -297,9 +300,35 @@ const updateProfile = async (req, res) => {
       }
     }
 
+    const hasProvider = Object.prototype.hasOwnProperty.call(req.body, 'llmClient');
+    const hasKey = Object.prototype.hasOwnProperty.call(req.body, 'apiKey');
+    if (hasProvider !== hasKey) {
+      return res.status(400).json({ error: 'Bad Request', message: 'Provider and API key must be provided together' });
+    }
+    let credentialChanged = false;
+    if (hasProvider) {
+      const { llmClient, apiKey } = req.body;
+      if (llmClient === null && apiKey === null) {
+        updates.llmClient = undefined;
+        updates.apiKey = undefined;
+      } else {
+        if (!['openai', 'gemini'].includes(llmClient) ||
+            typeof apiKey !== 'string' || !apiKey.trim() || apiKey.length > 4096) {
+          return res.status(400).json({ error: 'Bad Request', message: 'A valid provider and API key are required' });
+        }
+        updates.llmClient = llmClient;
+        updates.apiKey = encryptApiKey(apiKey.trim(), req.userId.toString(), llmClient);
+      }
+      credentialChanged = true;
+    }
+
     const user = await User.findByIdAndUpdate(
       req.user._id,
-      { $set: updates },
+      {
+        $set: Object.fromEntries(Object.entries(updates).filter(([, value]) => value !== undefined)),
+        ...(credentialChanged ? { $inc: { credentialRevision: 1 } } : {}),
+        ...(hasProvider && req.body.llmClient === null ? { $unset: { llmClient: 1, apiKey: 1 } } : {}),
+      },
       { new: true, runValidators: true }
     );
 
@@ -313,10 +342,19 @@ const updateProfile = async (req, res) => {
         firstName: user.firstName,
         lastName: user.lastName,
         preferences: user.preferences,
+        llmClient: user.llmClient || null,
+        hasApiKey: Boolean(user.llmClient),
       },
     });
   } catch (error) {
     logger.error('Update profile error:', error);
+    if (error.code === 'LLM_ENCRYPTION_NOT_CONFIGURED') {
+      return res.status(503).json({
+        error: 'Service Unavailable',
+        code: 'LLM_ENCRYPTION_NOT_CONFIGURED',
+        message: 'API key storage is not configured. Contact the administrator.',
+      });
+    }
     res.status(500).json({
       error: 'Internal Server Error',
       message: 'Failed to update profile',

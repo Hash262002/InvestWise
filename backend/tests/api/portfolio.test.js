@@ -353,6 +353,73 @@ describe('Portfolio API', () => {
       
       portfolioId = portfolio._id;
     });
+
+    describe('CSV price import', () => {
+      const holding = { symbol: 'TCS', name: 'TCS', quantity: 5, averageCost: 2000 };
+      const importHoldings = (holdings, query = '') => request(app)
+        .post(`/api/portfolios/${portfolioId}/import${query}`)
+        .set('Authorization', `Bearer ${authToken}`)
+        .send({ holdings });
+
+      test('parses CSV prices and saves them through the import API', async () => {
+        const csv = 'symbol,name,quantity,averageCost,currentPrice,currentValue\nTCS,TCS,5,2000,1800,9000\n';
+        const parsed = await request(app)
+          .post('/api/portfolios/parse-csv')
+          .set('Authorization', `Bearer ${authToken}`)
+          .attach('file', Buffer.from(csv), 'holdings.csv');
+        expect(parsed.status).toBe(200);
+        expect(parsed.body.holdings[0]).toMatchObject({ currentPrice: 1800, currentValue: 9000 });
+
+        const res = await importHoldings(parsed.body.holdings);
+        expect(res.status).toBe(200);
+        const stored = await Portfolio.findById(portfolioId);
+        expect(stored.currentValue).toBe(9000);
+        expect(stored.holdings[0].marketData.currentPrice).toBe(1800);
+        expect(stored.holdings[0].currentValue).toBe(9000);
+        expect(stored.holdings[0].unrealizedGainLoss.amount).toBe(-1000);
+      });
+
+      test('derives missing fields and retains older CSV behavior', async () => {
+        const res = await importHoldings([
+          { ...holding, currentPrice: 1800 },
+          { ...holding, symbol: 'INFY', currentValue: 7500 },
+          { ...holding, symbol: 'OLD' },
+          { ...holding, symbol: 'ZERO', currentPrice: 0, currentValue: 0 },
+        ]);
+        expect(res.status).toBe(200);
+        const stored = await Portfolio.findById(portfolioId);
+        expect(stored.holdings.map(h => [h.marketData.currentPrice, h.currentValue])).toEqual([
+          [1800, 9000], [1500, 7500], [2000, 10000], [0, 0],
+        ]);
+        expect(stored.currentValue).toBe(26500);
+      });
+
+      test('rejects invalid or inconsistent prices', async () => {
+        const inconsistent = await importHoldings([{ ...holding, currentPrice: 1800, currentValue: 9999 }]);
+        expect(inconsistent.status).toBe(400);
+        const invalid = await importHoldings([{ ...holding, currentPrice: 'not-a-price' }]);
+        expect(invalid.status).toBe(400);
+        expect((await Portfolio.findById(portfolioId)).holdings).toHaveLength(0);
+      });
+
+      test('keeps cost as the estimate for an older holding without a price snapshot', async () => {
+        const portfolio = await Portfolio.findById(portfolioId);
+        portfolio.holdings.push({ ...holding, totalCost: 10000, currentValue: 0 });
+        await portfolio.save();
+        expect(portfolio.currentValue).toBe(10000);
+      });
+
+      test('uses the supplied snapshot price for the combined quantity when merging', async () => {
+        expect((await importHoldings([holding])).status).toBe(200);
+        const res = await importHoldings([{ ...holding, quantity: 2, currentPrice: 1800, currentValue: 3600 }]);
+        expect(res.status).toBe(200);
+        const stored = await Portfolio.findById(portfolioId);
+        expect(stored.holdings[0].quantity).toBe(7);
+        expect(stored.holdings[0].marketData.currentPrice).toBe(1800);
+        expect(stored.holdings[0].currentValue).toBe(12600);
+        expect(stored.currentValue).toBe(12600);
+      });
+    });
     
     describe('POST /api/portfolios/:id/holdings', () => {
       const validHolding = {

@@ -153,6 +153,27 @@ const validateImportHoldings = [
   body('holdings.*.averageCost')
     .isFloat({ min: 0 })
     .withMessage('Average cost must be a non-negative number'),
+
+  body('holdings.*.currentPrice')
+    .optional()
+    .isFloat({ min: 0 })
+    .withMessage('Current price must be a non-negative number'),
+
+  body('holdings.*.currentValue')
+    .optional()
+    .isFloat({ min: 0 })
+    .withMessage('Current value must be a non-negative number'),
+
+  body('holdings.*').custom(holding => {
+    if (holding.currentPrice !== undefined && holding.currentValue !== undefined &&
+        Number.isFinite(Number(holding.quantity)) &&
+        Number.isFinite(Number(holding.currentPrice)) &&
+        Number.isFinite(Number(holding.currentValue)) &&
+        Math.abs(Number(holding.quantity) * Number(holding.currentPrice) - Number(holding.currentValue)) > 0.010000001) {
+      throw new Error('Current value must equal quantity multiplied by current price');
+    }
+    return true;
+  }),
   
   body('holdings.*.sector')
     .optional()

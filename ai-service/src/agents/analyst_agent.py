@@ -3,11 +3,11 @@
 # ========================================
 # Specialized agent for portfolio metrics and analysis
 
-from typing import Dict, Any, List
+from typing import Dict, Any, List, Optional
 import structlog
 
 from src.agents.base_agent import BaseAgent, AgentResult
-from src.llm.ollama_client import OllamaClient
+from src.llm.base_client import LLMClient
 from src.tools.calculator_tool import CalculatorTool
 from src.tools.portfolio_tool import PortfolioAnalysisTool
 
@@ -35,7 +35,7 @@ Your tasks:
 For every calculation, include complete portfolio data in the data parameter.
     """
     
-    def __init__(self, llm: OllamaClient = None, portfolio_data: Dict = None):
+    def __init__(self, llm: Optional[LLMClient] = None, portfolio_data: Dict = None):
         self.portfolio_tool = PortfolioAnalysisTool(portfolio_data)
         tools = [
             CalculatorTool(),

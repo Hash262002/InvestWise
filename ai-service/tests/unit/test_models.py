@@ -65,6 +65,23 @@ class TestEnums:
 
 class TestHoldingInput:
     """Tests for HoldingInput model"""
+
+    def test_preserves_kafka_price_and_active_fields(self):
+        holding = HoldingInput(
+            symbol="TCS", name="TCS", quantity=5, averageCost=2000,
+            totalCost=10000, currentPrice=1800, currentValue=9000, isActive=True,
+        )
+        data = holding.model_dump(by_alias=True)
+        assert data["currentPrice"] == 1800
+        assert data["currentValue"] == 9000
+        assert data["isActive"] is True
+
+    def test_requires_kafka_current_price(self):
+        with pytest.raises(ValidationError):
+            HoldingInput(
+                symbol="TCS", name="TCS", quantity=5, averageCost=2000,
+                totalCost=10000, currentValue=9000,
+            )
     
     def test_valid_holding(self):
         """Test creating valid holding"""
@@ -76,6 +93,7 @@ class TestHoldingInput:
             quantity=100,
             averageCost=3500,
             totalCost=350000,
+            currentPrice=3800,
             currentValue=380000,
         )
         
@@ -92,6 +110,7 @@ class TestHoldingInput:
             quantity=50,
             average_cost=1500,
             total_cost=75000,
+            current_price=1700,
             current_value=85000,
         )
         
@@ -106,6 +125,7 @@ class TestHoldingInput:
             quantity=100,
             averageCost=2500,
             totalCost=250000,
+            currentPrice=2750,
             currentValue=275000,
             # sector and exchange are optional
         )
@@ -131,6 +151,7 @@ class TestPortfolioInput:
                     quantity=100,
                     averageCost=3500,
                     totalCost=350000,
+                    currentPrice=3800,
                     currentValue=380000,
                 ),
             ],

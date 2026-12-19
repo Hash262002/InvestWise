@@ -18,6 +18,17 @@ class TestCalculatorTool:
     @pytest.fixture
     def calculator(self):
         return CalculatorTool()
+
+    def test_portfolio_and_profit_loss_use_kafka_holding_prices(self, calculator):
+        holdings = [
+            {"symbol": "TCS", "quantity": 5, "averageCost": 2000, "currentPrice": 1800},
+            {"symbol": "RELIANCE", "quantity": 10, "averageCost": 1000, "currentPrice": 1200},
+        ]
+        value = calculator.execute(calculation="portfolio_value", data={"holdings": holdings})
+        profit = calculator.execute(calculation="profit_loss", data={"holdings": holdings})
+        assert value.data["total_value"] == 21000
+        assert value.data["total_gain_loss"] == 1000
+        assert profit.data["total_pnl"] == 1000
     
     def test_tool_metadata(self, calculator):
         """Test tool has correct metadata"""
@@ -148,6 +159,14 @@ class TestPortfolioTool:
     @pytest.fixture
     def portfolio_tool(self):
         return PortfolioAnalysisTool()
+
+    def test_summary_reads_kafka_camel_case_totals(self, portfolio_tool):
+        portfolio = {
+            "name": "Test", "totalInvested": 20000, "currentValue": 21000, "holdings": [],
+        }
+        result = portfolio_tool.execute(operation="get_holdings_summary", portfolio=portfolio)
+        assert result.data["total_invested"] == 20000
+        assert result.data["current_value"] == 21000
     
     @pytest.fixture
     def sample_portfolio(self):

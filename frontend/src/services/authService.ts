@@ -1,6 +1,14 @@
 // Auth Service
 import apiClient from './api'
-import { AuthResponse, LoginRequest, RegisterRequest, AuthTokens } from '@/types/auth'
+import { AuthResponse, LoginRequest, RegisterRequest, AuthTokens, User } from '@/types/auth'
+
+export type ProfileUpdate = {
+  llmClient: 'openai' | 'gemini'
+  apiKey: string
+} | {
+  llmClient: null
+  apiKey: null
+}
 
 export const authService = {
   login: async (email: string, password: string): Promise<AuthResponse> => {
@@ -37,7 +45,7 @@ export const authService = {
     return response.data.user
   },
 
-  updateProfile: async (data: any) => {
+  updateProfile: async (data: ProfileUpdate): Promise<User> => {
     const response = await apiClient.put('/auth/profile', data)
     return response.data.user
   },

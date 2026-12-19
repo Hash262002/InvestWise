@@ -125,8 +125,8 @@ class PortfolioAnalysisTool(BaseTool):
         
         return {
             "total_holdings": len(holdings),
-            "total_invested": portfolio.get("total_invested", 0),
-            "current_value": portfolio.get("current_value", 0),
+            "total_invested": portfolio.get("total_invested", portfolio.get("totalInvested", 0)),
+            "current_value": portfolio.get("current_value", portfolio.get("currentValue", 0)),
             "portfolio_name": portfolio.get("name", "Unknown"),
             "currency": portfolio.get("currency", "INR"),
             "holdings": [

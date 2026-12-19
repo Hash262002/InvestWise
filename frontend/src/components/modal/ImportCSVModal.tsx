@@ -169,7 +169,8 @@ export const ImportCSVModal = ({ portfolioId, onSuccess }: ImportCSVModalProps) 
                   <code>symbol, name, quantity, averageCost</code>
                 </div>
                 <p className="text-xs text-gray-500">
-                  Optional: exchange, sector, assetType
+                  Optional: currentPrice, currentValue, exchange, sector, assetType.
+                  Current value should equal quantity × current price.
                 </p>
               </div>
 
@@ -199,6 +200,8 @@ export const ImportCSVModal = ({ portfolioId, onSuccess }: ImportCSVModalProps) 
                       <th className="px-4 py-2 text-left font-medium text-gray-700">Name</th>
                       <th className="px-4 py-2 text-right font-medium text-gray-700">Quantity</th>
                       <th className="px-4 py-2 text-right font-medium text-gray-700">Avg Cost</th>
+                      <th className="px-4 py-2 text-right font-medium text-gray-700">Current Price</th>
+                      <th className="px-4 py-2 text-right font-medium text-gray-700">Current Value</th>
                       <th className="px-4 py-2 text-left font-medium text-gray-700">Type</th>
                     </tr>
                   </thead>
@@ -209,6 +212,8 @@ export const ImportCSVModal = ({ portfolioId, onSuccess }: ImportCSVModalProps) 
                         <td className="px-4 py-2 text-gray-600">{holding.name}</td>
                         <td className="px-4 py-2 text-right text-gray-600">{holding.quantity}</td>
                         <td className="px-4 py-2 text-right text-gray-600">₹{Number(holding.averageCost).toFixed(2)}</td>
+                        <td className="px-4 py-2 text-right text-gray-600">{holding.currentPrice?.toFixed(2) ?? '—'}</td>
+                        <td className="px-4 py-2 text-right text-gray-600">{holding.currentValue?.toFixed(2) ?? '—'}</td>
                         <td className="px-4 py-2 text-gray-600">{holding.assetType}</td>
                       </tr>
                     ))}

@@ -18,6 +18,8 @@ from ..config import settings
 from ..models import AnalysisRequest, AnalysisResult, PortfolioInput, AnalysisStatus
 from ..agents import Orchestrator
 from ..producers import ResultProducer
+from ..llm.credentials import get_job_credential
+from ..llm.factory import get_provider
 
 logger = logging.getLogger(__name__)
 
@@ -126,7 +128,16 @@ class AnalysisConsumer:
             # Run analysis
             logger.info(f"Running analysis on portfolio {portfolio_id}")
             
-            analysis_output = await self.orchestrator.analyze_portfolio(portfolio_dict)
+            if settings.llm_mode == "user":
+                credential = await get_job_credential(user_id, portfolio_id)
+                creator, model = get_provider(credential["provider"], settings)
+                async with creator.open_client(credential["apiKey"], model) as job_llm:
+                    orchestrator = Orchestrator(llm=job_llm)
+                    analysis_output = await orchestrator.analyze_portfolio(portfolio_dict)
+            elif settings.llm_mode == "ollama":
+                analysis_output = await self.orchestrator.analyze_portfolio(portfolio_dict)
+            else:
+                raise ValueError("Unsupported LLM mode")
             
             # Calculate processing time
             processing_time = int((time.time() - start_time) * 1000)
@@ -161,8 +172,6 @@ class AnalysisConsumer:
             )
             
             await self.producer.send_result(correlation_id, error_result)
-
-
 # Convenience function to create and start consumer
 async def start_consumer():
     """Create and start analysis consumer"""

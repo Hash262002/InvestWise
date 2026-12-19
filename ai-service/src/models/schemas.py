@@ -60,6 +60,8 @@ class HoldingInput(BaseModel):
     average_cost: float = Field(alias="averageCost")
     total_cost: float = Field(alias="totalCost")
     current_value: float = Field(alias="currentValue")
+    current_price: float = Field(alias="currentPrice")
+    is_active: bool = Field(default=True, alias="isActive")
     
     class Config:
         populate_by_name = True
