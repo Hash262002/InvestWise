@@ -83,6 +83,7 @@ class AnalysisConsumer:
         """Main consumer loop"""
         logger.info("Starting consumer loop...")
         
+        
         try:
             async for message in self.consumer:
                 if not self.running:
