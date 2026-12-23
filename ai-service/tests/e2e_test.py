@@ -67,6 +67,7 @@ async def capture_result(consumer, request):
     return transport.messages[0]
 
 
+
 async def run_preview():
     consumer = AnalysisConsumer()
     orchestrator = consumer.orchestrator
